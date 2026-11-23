@@ -142,6 +142,24 @@ a.row:hover { background: color-mix(in srgb, var(--tint) 60%, var(--card)); text
 .steps-guide { padding-left: 20px; margin: 12px 0 16px; }
 .steps-guide li { margin: 6px 0; }
 
+/* ── 가이드 ── */
+.guide .step h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-size: 17px; }
+.guide .step h3 .pill { margin: 0; }
+.guide .num { width: 26px; height: 26px; border-radius: 50%; background: var(--cta); color: var(--on-cta); font-size: 14px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.guide .step p { margin: 8px 0; }
+.guide pre { margin: 0; padding: 12px 14px; background: var(--tint); border-radius: var(--r); font: 12.5px/1.6 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.copyable { border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.copyable .titlebar { padding: 6px 6px 6px 12px; border-bottom: 1px solid var(--line); }
+.copyable .titlebar button { height: 32px; padding: 0 12px; }
+.copyable pre { border-radius: 0; max-height: 260px; overflow-y: auto; }
+.files { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+.preview summary { cursor: pointer; color: var(--brand); font-size: 14px; font-weight: 500; margin-top: 4px; }
+.preview pre { margin-top: 8px; max-height: 60vh; overflow-y: auto; }
+.examples { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 8px 0; }
+.examples code { padding: 6px 10px; }
+.glossary { margin: 0; display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
+.glossary div { display: flex; gap: 12px; } .glossary dt { width: 72px; flex: none; color: var(--muted); font-weight: 600; } .glossary dd { margin: 0; min-width: 0; }
+
 /* ── 원두 상세·레시피 ── */
 .memo { white-space: pre-wrap; font-size: 14px; }
 .info { display: grid; grid-template-columns: 1fr; gap: 8px 24px; margin: 0; }
@@ -194,6 +212,8 @@ dialog.sheet::backdrop { background: rgb(0 0 0 / .45); backdrop-filter: blur(2px
 }
 @media (max-width: 420px) {
   .top nav a { padding: 6px 8px; font-size: 14px; }
+  .top .logo > span { display: none; }
+  .glossary div { flex-direction: column; gap: 2px; }
   .titlebar .primary { padding: 0 12px; }
   .steps li { grid-template-columns: 40px 56px 1fr; }
   h2 { font-size: 22px; }

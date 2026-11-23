@@ -1,0 +1,122 @@
+// 가이드 — ChatGPT 프로젝트 설정(지침·파일)과 레시피 받기·올리기·보정 순서. 지침·프롬프트·예시는 저장소 원본을 그대로 씀.
+import { useState } from 'react'
+import { useTitle } from './App'
+import instructions from '../../docs/ChatGPT_Project_Instructions.md?raw'
+import promptUrl from '../../ChatGPT_Prompt.md?url'
+import exampleUrl from '../../docs/import-example.json?url'
+
+export function Guide() {
+  useTitle('가이드')
+  return (
+    <section className="guide">
+      <h2>ChatGPT로 레시피 받기</h2>
+      <p className="muted lead">
+        원두를 알려 주면 ChatGPT가 산지·가공·배전도를 조사해 ICED·HOT 레시피를 드리퍼별로 설계하고, 답변 맨 끝에 📦 JSON을 붙여 줍니다.
+        그 JSON을 빈무위키 <b>가져오기</b>에 붙여넣으면 내 원두에 정리되고 팀원도 볼 수 있습니다.
+      </p>
+
+      <Step n={1} title="ChatGPT 프로젝트 만들기" note="처음 한 번">
+        <ol className="steps-guide">
+          <li>ChatGPT 사이드바에서 <b>새 프로젝트</b>를 만듭니다. 이름은 "커피 레시피"처럼 아무거나.</li>
+          <li>프로젝트 설정의 <b>지침</b> 칸에 아래 지침을 그대로 붙여넣습니다.</li>
+          <li>프로젝트 <b>파일</b>에 아래 파일 두 개를 올립니다.</li>
+        </ol>
+        <Copyable label="프로젝트 지침" text={instructions} />
+        <div className="files">
+          <a className="button" href={promptUrl} download="ChatGPT_Prompt.md">⬇ ChatGPT_Prompt.md</a>
+          <a className="button" href={exampleUrl} download="import-example.json">⬇ import-example.json</a>
+        </div>
+        <p className="muted small">
+          <b>ChatGPT_Prompt.md</b>는 레시피 설계 규칙 전체(장비·분쇄도 환산·유속·푸어 구조·보정법·JSON 형식)라 지침 칸(8,000자)에 다 들어가지 않아 파일로 올립니다.
+          <b> import-example.json</b>은 JSON 형식 예시입니다.
+        </p>
+        <PromptPreview />
+      </Step>
+
+      <Step n={2} title="원두 알려 주기">
+        <p>프로젝트 안에서 <b>새 대화</b>를 열고 원두를 알려 주세요. 판매 페이지 링크나 원두 봉투 사진이 가장 정확합니다.</p>
+        <div className="examples">
+          <code>프릳츠 올드독 레시피</code>
+          <code>(봉투 사진 첨부) 이 원두 레시피 짜줘</code>
+          <code>(판매 링크) 아이스만, 350ml 텀블러</code>
+        </div>
+        <p className="muted small">따로 말하지 않으면 ICED·HOT × V60 · V60 NEO · NEO 스위치 <b>6개 레시피</b>가 나옵니다. 마실 양을 말하면 원두량을 맞춰 줍니다.</p>
+      </Step>
+
+      <Step n={3} title="빈무위키에 올리기">
+        <ol className="steps-guide">
+          <li>답변 맨 끝 <b>📦 BeanMuWiki Import JSON</b> 코드블록의 복사 버튼을 누릅니다.</li>
+          <li><a href="#/">내 원두</a> › <b>+ 가져오기</b> › ChatGPT JSON 탭에 붙여넣고 가져오기.</li>
+        </ol>
+        <p className="muted small">이미 있는 이름의 원두면 원두 정보와 ★ 기준 레시피가 새것으로 바뀝니다(중복으로 쌓이지 않음).</p>
+      </Step>
+
+      <Step n={4} title="마셔 보고 보정하기">
+        <p>같은 대화에 맛을 적어 보내세요. <b>어느 레시피인지</b>(아이스/핫, 드리퍼)와 실제 분쇄도·끝난 시간을 같이 쓰면 정확합니다.</p>
+        <div className="examples">
+          <code>아이스 V60, C3S 13클릭, 2:40에 끝남. 신맛이 날카롭고 단맛이 부족해</code>
+          <code>핫 스위치 쓴맛이 남아</code>
+        </div>
+        <p className="muted small">그 레시피 하나만 고친 보정 레시피와 JSON이 다시 나옵니다. 3번처럼 가져오기에 붙여넣으면 그 레시피만 바뀝니다.</p>
+      </Step>
+
+      <div className="card">
+        <h3 className="cardtitle">레시피 보는 법</h3>
+        <dl className="glossary">
+          <div><dt>분쇄도</dt><dd>
+            그라인더 4대(타임모어 C3S · S5 PRO · 코만단테 C40 · 홀츠클로츠 E80) 값을 함께 적습니다. 같은 맛이 나게 환산한 값이라 <b>내 그라인더 값만</b> 보면 됩니다.
+            한 눈금 = C3S 1클릭 · S5 PRO 0.4 · C40 1~2클릭 · E80 2 Step.
+          </dd></div>
+          <div><dt>단계의 g</dt><dd>그 시각까지 부은 <b>누적</b> 무게예요. 저울에 보이는 숫자 그대로입니다.</dd></div>
+          <div><dt>g/s</dt><dd>붓는 속도. 유속 표시가 있는 저울이면 그 숫자를 맞추고, 없으면 3~5 g/s ≈ 가는 물줄기, 5~7 g/s ≈ 보통, 8~10 g/s ≈ 굵은 물줄기로 보세요.</dd></div>
+          <div><dt>★ 기준</dt><dd>서빙 × 드리퍼마다 지금 기준으로 쓰는 레시피. 보정하면 이게 바뀝니다.</dd></div>
+          <div><dt>첫 레시피</dt><dd>최적값이 아니라 출발점입니다. 맛을 보고 한 번에 한 눈금씩 옮기세요.</dd></div>
+        </dl>
+      </div>
+
+      <div className="card">
+        <h3 className="cardtitle">장비가 다르면</h3>
+        <p className="small" style={{ margin: 0 }}>
+          프롬프트는 드리퍼 V60 02 · V60 NEO · NEO 스위치와 위 그라인더 4대 기준입니다. 다른 그라인더나 드리퍼를 쓰면
+          대화 첫 메시지에 <code>내 장비: 바라짜 엔코어(평소 V60 16), 칼리타 웨이브</code>처럼 적어 주세요.
+          드리퍼만 다르면 "칼리타로", "V60만"처럼 말하면 그 조합만 설계합니다.
+        </p>
+      </div>
+    </section>
+  )
+}
+
+function Step({ n, title, note, children }: { n: number; title: string; note?: string; children: React.ReactNode }) {
+  return (
+    <div className="card step">
+      <h3><span className="num">{n}</span>{title}{note && <span className="pill">{note}</span>}</h3>
+      {children}
+    </div>
+  )
+}
+
+function Copyable({ label, text }: { label: string; text: string }) {
+  const [copied, setCopied] = useState(false)
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1500) } catch { /* 권한 없음 — 직접 선택해 복사 */ }
+  }
+  return (
+    <div className="copyable">
+      <div className="titlebar"><span className="small muted">{label}</span><button type="button" onClick={copy}>{copied ? '복사됨 ✓' : '복사'}</button></div>
+      <pre>{text.trim()}</pre>
+    </div>
+  )
+}
+
+/** 프롬프트 전문은 펼칠 때만 받아 옴(53KB라 번들에 넣지 않음) */
+function PromptPreview() {
+  const [text, setText] = useState<string>()
+  return (
+    <details className="preview" onToggle={(e) => {
+      if ((e.target as HTMLDetailsElement).open && text === undefined) fetch(promptUrl).then((r) => r.text()).then(setText, () => setText('불러오지 못했습니다'))
+    }}>
+      <summary>프롬프트 전문 미리 보기</summary>
+      <pre>{text ?? '불러오는 중…'}</pre>
+    </details>
+  )
+}

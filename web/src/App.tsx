@@ -2,6 +2,7 @@ import { onAuthStateChanged, type User } from 'firebase/auth'
 import { useEffect, useState } from 'react'
 import { BeanDetail } from './BeanViews'
 import { ADMIN_EMAIL, addInvite, auth, isInvited, listInvites, listMembers, logOut, removeInvite, signIn, touchMember, type Member } from './firebase'
+import { Guide } from './Guide'
 import { Library } from './Library'
 
 interface Route { path: string[]; q: URLSearchParams }
@@ -53,6 +54,7 @@ export function App() {
   let body
   if (page === 'team') body = <Members me={user.uid} />
   else if (page === 'admin' && isAdmin) body = <Invites />
+  else if (page === 'guide') body = <Guide />
   else if (page === 'm' && a && c) body = <BeanDetail uid={a} beanId={c} own={own} serving={q.get('s')} />
   else if (page === 'm' && a && !own) body = <Library uid={a} facet={q.get('f') ?? 'all'} />
   else body = <Library uid={user.uid} user={user} facet={q.get('f') ?? 'all'} />
@@ -64,6 +66,7 @@ export function App() {
         <nav>
           <a href="#/" className={tab === 'home' ? 'on' : ''}>내 원두</a>
           <a href="#/team" className={tab === 'team' ? 'on' : ''}>팀원</a>
+          <a href="#/guide" className={tab === 'guide' ? 'on' : ''}>가이드</a>
           {isAdmin && <a href="#/admin" className={tab === 'admin' ? 'on' : ''}>초대</a>}
           <button className="me" onClick={() => confirm(`${user.email}\n로그아웃할까요?`) && logOut()} title={`${user.email} · 로그아웃`} aria-label="로그아웃">
             {user.photoURL ? <img src={user.photoURL} alt="" referrerPolicy="no-referrer" /> : (user.displayName ?? '?').slice(0, 1)}
@@ -133,7 +136,7 @@ const BeanMark = () => (
     <path d="M7.6 4.6c3.2 3 .8 6.2 4.2 8.2s1.6 6 4.6 7" stroke="var(--canvas)" strokeWidth="1.6" fill="none" strokeLinecap="round" />
   </svg>
 )
-export const Logo = ({ big }: { big?: boolean }) => <span className={`logo ${big ? 'big' : ''}`}><BeanMark />빈무위키</span>
+export const Logo = ({ big }: { big?: boolean }) => <span className={`logo ${big ? 'big' : ''}`}><BeanMark /><span>빈무위키</span></span>
 
 const initial = (s: string) => s.trim().slice(0, 1).toUpperCase()
 const day = (t?: { seconds: number }) => (t ? new Date(t.seconds * 1000).toLocaleDateString('ko-KR') : null)

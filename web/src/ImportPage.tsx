@@ -51,7 +51,7 @@ export function ImportDialog({ user, beans, onClose, onDone }: {
 
         {tab === 'json' ? (
           <>
-            <p className="muted small">ChatGPT 답변 맨 끝의 📦 JSON 블록을 통째로 붙여넣으세요(코드블록 표시가 섞여도 됩니다). 이미 있는 이름의 원두는 정보와 ★ 기준 레시피가 새것으로 바뀝니다.</p>
+            <p className="muted small">ChatGPT 답변 맨 끝의 📦 JSON 블록을 통째로 붙여넣으세요(코드블록 표시가 섞여도 됩니다). 이미 있는 이름의 원두는 정보와 ★ 기준 레시피가 새것으로 바뀝니다. 처음이면 <a href="#/guide" onClick={() => ref.current?.close()}>가이드</a>부터.</p>
             <textarea rows={9} value={text} autoFocus onChange={(e) => setText(e.target.value)} placeholder='{"bean": {...}, "brews": [...]}' />
             <button className="primary" disabled={busy || !text.trim()} onClick={importText}>{busy ? '올리는 중…' : '가져오기'}</button>
           </>
