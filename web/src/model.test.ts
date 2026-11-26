@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
-  canonicalMethod, dripperSiblings, finalRatioText, flowSplit, grindParts, memoHtml, mergeImport,
+  alignImport, canonicalMethod, dripperSiblings, finalRatioText, flowSplit, grindParts, memoHtml, mergeImport,
   parseImport, parseSnapshot, recipeCards, secondsFrom,
 } from './model'
 
@@ -49,6 +49,21 @@ describe('mergeImport', () => {
   })
 })
 
+describe('alignImport', () => {
+  it('matches existing name and roaster ignoring spaces and case', () => {
+    const mine = mergeImport(undefined, parseImport(example))
+    const owned = { ...mine, name: '게이샤 벤치 마지', roaster: '니토 로스터스' }
+    const imp = parseImport(example)
+    const [existing, aligned] = alignImport([owned], { ...imp, bean: { ...imp.bean, name: '게이샤 벤치마지', roaster: '니토로스터스' } })
+    expect(existing?.id).toBe(owned.id)
+    expect(aligned.bean.name).toBe('게이샤 벤치 마지')
+    expect(aligned.bean.roaster).toBe('니토 로스터스')
+    const [none, fresh] = alignImport([owned], { ...imp, bean: { ...imp.bean, name: '새 원두', roaster: 'NEW Roasters' } })
+    expect(none).toBeUndefined()
+    expect(fresh.bean.roaster).toBe('NEW Roasters')
+  })
+})
+
 describe('parseSnapshot', () => {
   it('maps app backup records', () => {
     const beans = parseSnapshot(JSON.stringify({ schemaVersion: 1, beans: [{ uuid: 'B1', name: 'n', isBlend: true, brews: [
@@ -74,5 +89,34 @@ describe('helpers', () => {
   })
   it('renders memo safely without strikethrough', () => {
     expect(memoHtml('**굵게** 3~4 g/s <b>')).toBe('<strong>굵게</strong> 3~4 g/s &lt;b&gt;')
+  })
+})
+
+// 프롬프트 속 예시가 규칙을 어기면 AI가 그대로 베낀다(2026-11-26 실측: HOT V60 P1·memo 구조 불일치가 매번 복사됨)
+describe('prompt example follows the prompt rules', () => {
+  const imp = parseImport(example)
+  const structure = (notes: string) => notes.match(/구조\s*([PS]\d)/)?.[1]
+  it('uses P1 only for medium-dark or darker', () => {
+    const dark = ['미디엄 다크', '다크', '베리 다크'].includes(imp.bean.roastLevel)
+    for (const r of imp.brews) if (structure(r.notes) === 'P1') expect(dark).toBe(true)
+  })
+  it('memo dripper lines match each serving\'s actual structures', () => {
+    for (const iced of [true, false]) {
+      const line = imp.bean.memo.split('\n').find((l) => l.startsWith(`• 드리퍼 ${iced ? 'ICED' : 'HOT'}:`)) ?? ''
+      const want = ['V60', 'V60 NEO', 'V60 NEO 스위치'].map((m) => structure(imp.brews.find((r) => r.isIced === iced && r.method === m)!.notes))
+      expect(line.match(/V60 ([PS]\d) .*NEO ([PS]\d) .*스위치 ([PS]\d)/)?.slice(1)).toEqual(want)
+    }
+  })
+  it('keeps S1 valve and P5 pour counts in range, water equals last step', () => {
+    for (const r of imp.brews) {
+      expect(r.waterGrams).toBe(r.steps.at(-1)!.grams)
+      const st = structure(r.notes)
+      if (st === 'P5') expect(r.steps.filter((x) => !/제거/.test(x.note)).length - 1).toBeGreaterThanOrEqual(4)
+      if (st === 'S1') {
+        const open = r.steps.find((x) => /밸브 열/.test(x.note))!.atSeconds
+        expect(open).toBeGreaterThanOrEqual(120); expect(open).toBeLessThanOrEqual(150)
+        expect(secondsFrom(r.time)).toBeGreaterThanOrEqual(180)
+      }
+    }
   })
 })

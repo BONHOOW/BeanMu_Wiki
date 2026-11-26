@@ -1,7 +1,7 @@
 import type { User } from 'firebase/auth'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { saveBeans } from './firebase'
-import { type Bean, type ImportResult as Parsed, mergeImport, parseImport, parseSnapshot } from './model'
+import { type Bean, type ImportResult as Parsed, alignImport, mergeImport, parseImport, parseSnapshot } from './model'
 
 export interface ImportResult { text: string; href?: string }
 
@@ -24,8 +24,8 @@ export function ImportDialog({ user, beans, onClose, onDone }: {
   }
 
   /** 같은 이름의 원두가 있으면 정보와 ★ 기준 레시피를 새것으로 */
-  const save = (imp: Parsed) => run(async () => {
-    const existing = beans.find((b) => b.name === imp.bean.name)
+  const save = (raw: Parsed) => run(async () => {
+    const [existing, imp] = alignImport(beans, raw)
     const bean = mergeImport(existing, imp)
     await saveBeans(user.uid, [bean])
     return { text: `${existing ? '갱신' : '추가'}: ${imp.bean.name} (레시피 ${imp.brews.length}개)`, href: `#/m/${user.uid}/b/${bean.id}` }
@@ -81,6 +81,22 @@ function AiTab({ busy, run, save }: { busy: boolean; run: (job: () => Promise<vo
   const [photos, setPhotos] = useState<File[]>([])
   const [draft, setDraft] = useState<{ imp: Parsed; model: string; pageRead: boolean | null } | null>(null)
   const [sec, setSec] = useState(0)
+  const addPhotos = (files: Iterable<File>) => setPhotos((p) => [...p, ...[...files].filter((f) => f.type.startsWith('image/'))].slice(0, 6))
+  const thumbs = useMemo(() => photos.map((f) => URL.createObjectURL(f)), [photos])
+  useEffect(() => () => thumbs.forEach((u) => URL.revokeObjectURL(u)), [thumbs])
+
+  // 복사한 사진은 창 어디서든 ⌘V/Ctrl+V로 들어옴(휴대폰은 아래 붙여넣기 칸을 길게 눌러 붙여넣기)
+  useEffect(() => {
+    if (busy || draft) return
+    const onPaste = (e: ClipboardEvent) => {
+      const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'))
+      if (!files.length) return
+      e.preventDefault()
+      addPhotos(files)
+    }
+    addEventListener('paste', onPaste)
+    return () => removeEventListener('paste', onPaste)
+  }, [busy, draft])
 
   useEffect(() => {
     if (!busy) return
@@ -119,10 +135,24 @@ function AiTab({ busy, run, save }: { busy: boolean; run: (job: () => Promise<vo
     <>
       <p className="muted small">판매 페이지 링크나 원두 봉투·상세페이지 사진을 넣으면 AI가 원두를 조사해 ICED·HOT 레시피 6개를 만듭니다. <b>둘 다 넣으면 가장 정확합니다.</b> 무료라 하루 횟수에 한도가 있습니다.</p>
       <input type="url" inputMode="url" placeholder="판매 페이지 링크 (https://…)" value={url} onChange={(e) => setUrl(e.target.value)} disabled={busy} aria-label="판매 페이지 링크" />
-      <label className={`button ${busy ? 'disabled' : ''}`}>
-        {photos.length ? `사진 ${photos.length}장 선택됨 · 다시 고르기` : '사진 선택 (봉투·상세페이지)'}
-        <input type="file" accept="image/*" multiple hidden disabled={busy} onChange={(e) => setPhotos([...(e.target.files ?? [])].slice(0, 6))} />
-      </label>
+      {/* 붙여넣기 칸: 내용은 항상 비워 둠(글자 입력 막음). 휴대폰에서 길게 눌러 '붙여넣기' 메뉴를 띄우는 용도 */}
+      <div className="dropzone" contentEditable={!busy} suppressContentEditableWarning inputMode="none" role="textbox" aria-label="사진 붙여넣기"
+        data-placeholder="복사한 사진을 붙여넣기 (⌘V · 길게 눌러 붙여넣기) 또는 끌어다 놓기"
+        onKeyDown={(e) => { if (!e.metaKey && !e.ctrlKey && e.key !== 'Tab') e.preventDefault() }}
+        onInput={(e) => { e.currentTarget.textContent = '' }}
+        onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (!busy) addPhotos(e.dataTransfer.files) }} />
+      <div className="thumbs">
+        {thumbs.map((src, i) => (
+          <span key={src} className="thumb">
+            <img src={src} alt={`사진 ${i + 1}`} />
+            <button type="button" aria-label={`사진 ${i + 1} 빼기`} disabled={busy} onClick={() => setPhotos((p) => p.filter((_, k) => k !== i))}>✕</button>
+          </span>
+        ))}
+        <label className={`button ${busy || photos.length >= 6 ? 'disabled' : ''}`}>
+          {photos.length ? `사진 추가 (${photos.length}/6)` : '사진 선택 (봉투·상세페이지)'}
+          <input type="file" accept="image/*" multiple hidden disabled={busy} onChange={(e) => { addPhotos(e.target.files ?? []); e.target.value = '' }} />
+        </label>
+      </div>
       <input placeholder="요청 (선택) — 예: 아이스만" value={note} onChange={(e) => setNote(e.target.value)} disabled={busy} aria-label="원두 이름·요청" />
       <button className="primary" disabled={busy || (!url.trim() && !photos.length)} onClick={generate}>
         {busy ? `조사하고 설계하는 중… ${sec}초` : '레시피 만들기'}

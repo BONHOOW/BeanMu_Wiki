@@ -129,6 +129,15 @@ export function parseImport(text: string): ImportResult {
   return { bean, brews }
 }
 
+const loose = (s: string) => s.replace(/\s+/g, '').toLowerCase()
+
+/** 띄어쓰기·대소문자만 다른 원두 이름·로스터리는 기존 표기로 맞춘다(같은 원두 중복·로스터리 분류 갈림 방지) */
+export function alignImport(beans: Bean[], imp: ImportResult): [Bean | undefined, ImportResult] {
+  const existing = beans.find((b) => loose(b.name) === loose(imp.bean.name))
+  const roaster = beans.find((b) => b.roaster && loose(b.roaster) === loose(imp.bean.roaster))?.roaster ?? imp.bean.roaster
+  return [existing, { ...imp, bean: { ...imp.bean, name: existing?.name ?? imp.bean.name, roaster } }]
+}
+
 const sameSlot = (a: Brew, b: Brew) => a.isIced === b.isIced && a.method === b.method && a.variant === b.variant
 
 /**

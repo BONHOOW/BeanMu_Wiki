@@ -14,37 +14,53 @@ const WEB_RULES = `
 - 지금은 모드 A(새 원두)입니다. 되묻지 말고 바로 설계하세요.
 - 웹 검색 도구가 없습니다. 1단계 조사는 사용자가 준 **판매 페이지(URL — 직접 읽을 수 있음)**, **사진**(봉투·상세 이미지 — 글자와 배전도 그래픽까지 읽기), 메시지만 근거로 하세요. 거기 없는 값은 일반 지식으로 채우되 값 뒤에 \` (추정)\`을 붙이고(roastLevel은 앱 이름만, 근거는 memo), 그래도 모르면 "".
 - 판매 페이지를 열지 못했으면 memo 🧭 첫 항목에 \`• 판매 페이지를 읽지 못해 사진·이름으로만 조사함\`을 적으세요.
-- 위 프롬프트의 JSON 예시 원두(콜롬비아 엘 파라이소 리치피치 등)는 **형식 예시일 뿐**입니다. 그 원두의 이름·산지·노트·수치를 가져다 쓰지 마세요.
+- 위 프롬프트의 JSON 예시 원두(콜롬비아 엘 파라이소 리치피치 등)는 **형식 예시일 뿐**입니다. 그 원두의 이름·산지·노트·수치와 **푸어 구조 조합**을 가져다 쓰지 말고, 이 원두에 맞게 새로 고르세요.
 - 페이지와 사진을 읽어도 어떤 원두인지 알 수 없으면 JSON 없이 \`원두를 확인할 수 없음\` 한 줄만 출력하세요.
 - 출력은 📋·🧭·⚙️·⏱️·💡 섹션 없이 **📦 JSON 코드블록 하나만** 출력하세요. 설계 내용은 평소대로 JSON의 memo와 각 brew의 notes에 담으세요.
-- bean.url에는 사용자가 준 판매 페이지 URL을 그대로 넣으세요(없으면 "").`
+- bean.url에는 사용자가 준 판매 페이지 URL을 그대로 넣으세요(없으면 "").
+
+# 출력 전 점검표 — 자주 틀리는 것. 하나라도 어기면 고친 뒤 출력
+1. 푸어 구조는 4절 표의 '맞는 원두'로 고른다. **P1은 초콜릿·캐러멜·견과 위주이면서 미디엄 다크 이상일 때만**(쓰면 memo에 이유). 내추럴·무산소·허니·발효는 P5가 우선 후보.
+2. **P5는 블룸 뒤 4~6회** 작은 푸어(3~5 g/s). 블룸 뒤 3회 이하면 P3다.
+3. memo의 드리퍼 줄은 **실제 레시피의 구조와 같아야** 한다. ICED와 HOT 구조가 다르면 \`• 드리퍼 ICED: V60 P? / NEO P? / 스위치 S?\`와 \`• 드리퍼 HOT: …\` 두 줄로.
+4. 같은 서빙에서 V60과 NEO는 다른 구조.
+5. 물 온도는 2단계 3번의 배전도 범위 안. **ICED는 범위 상단**, NEO 스위치는 거기에 +1°C.
+6. 시간은 3단계 범위로: ICED 20g:180g 1:45~2:30, P4는 HOT 3:00~3:30, P5는 +15~30초, **S1은 밸브를 2:00~2:30에 열고 3:00~3:45 종료**, S2·S3 종료 2:45~3:30.
+7. cupNotes는 5개 이내. roaster는 판매 페이지 표기 그대로(띄어쓰기 포함).`
 
 export interface Generated { text: string; model: string; pageRead: boolean | null }
 
+// 한 번에 6개(ICED·HOT × 드리퍼 3). ICED·HOT을 두 요청으로 나누는 것도 실측했지만(2026-11-26, Flash-Lite)
+// 규칙 위반 수·분량이 같았고, 둘째 요청이 앞 레시피를 다시 넣어 중복되는 문제가 생겨 한 번으로 둠.
 export async function generateRecipe(input: { url: string; note: string; photos: File[] }): Promise<Generated> {
   const system = (await (await fetch(promptUrl)).text()) + WEB_RULES
   const url = input.url.trim()
-  const parts: Part[] = [
-    { text: [url && `판매 페이지: ${url}`, input.note.trim() && `요청·메모: ${input.note.trim()}`, input.photos.length && `사진 ${input.photos.length}장 첨부`].filter(Boolean).join('\n') || '사진의 원두' },
-    ...(await Promise.all(input.photos.map(toJpegPart))),
-  ]
+  const note = input.note.trim()
+  const photos = await Promise.all(input.photos.map(toJpegPart))
+  const g = await ask(system, [
+    { text: [url && `판매 페이지: ${url}`, note && `요청·메모: ${note}`, photos.length && `사진 ${photos.length}장 첨부`].filter(Boolean).join('\n') || '사진의 원두' },
+    ...photos,
+  ], !!url)
+  // 근거 없이 지어낸 결과는 보여 주지 않음(실측: 페이지를 못 읽으면 프롬프트 예시 원두를 베껴 냄)
+  if (g.pageRead === false && !photos.length) throw new Error('판매 페이지를 읽지 못했습니다. 봉투나 상세페이지 사진을 함께 올려 주세요.')
+  if (!g.text.includes('{')) throw new Error('링크·사진에서 원두를 확인하지 못했습니다. 상세페이지 캡처나 봉투 사진을 올려 주세요.')
+  return g
+}
+
+/** 모델 체인으로 한 번 요청. 한도·모델 없음·혼잡이면 다음 모델로 */
+async function ask(system: string, parts: Part[], withUrl: boolean): Promise<Generated> {
   const ai = getAI(app, { backend: new GoogleAIBackend() })
   let last: unknown
   for (const model of MODELS) {
     try {
-      const m = getGenerativeModel(ai, { model, systemInstruction: system, tools: url ? [{ urlContext: {} }] : undefined }, { timeout: 300_000 })
+      const m = getGenerativeModel(ai, { model, systemInstruction: system, tools: withUrl ? [{ urlContext: {} }] : undefined }, { timeout: 300_000 })
       const res = (await m.generateContent({ contents: [{ role: 'user', parts }] })).response
       const meta = res.candidates?.[0]?.urlContextMetadata?.urlMetadata ?? []
-      const pageRead = url ? meta.some((u) => u.urlRetrievalStatus === 'URL_RETRIEVAL_STATUS_SUCCESS') : null
-      // 근거 없이 지어낸 결과는 보여 주지 않음(실측: 페이지를 못 읽으면 프롬프트 예시 원두를 베껴 냄)
-      if (pageRead === false && !input.photos.length) throw new Error('판매 페이지를 읽지 못했습니다. 봉투나 상세페이지 사진을 함께 올려 주세요.')
-      const text = res.text()
-      if (!text.includes('{')) throw new Error('링크·사진에서 원두를 확인하지 못했습니다. 상세페이지 캡처나 봉투 사진을 올려 주세요.')
-      return { text, model, pageRead }
+      return { text: res.text(), model, pageRead: withUrl ? meta.some((u) => u.urlRetrievalStatus === 'URL_RETRIEVAL_STATUS_SUCCESS') : null }
     } catch (e) {
       last = e
       const status = e instanceof AIError ? e.customErrorData?.status : undefined
-      if (status !== 429 && status !== 404 && status !== 500 && status !== 503) break   // 한도 초과·모델 없음·혼잡만 다음 모델로
+      if (status !== 429 && status !== 404 && status !== 500 && status !== 503) break
     }
   }
   throw new Error(explain(last))
