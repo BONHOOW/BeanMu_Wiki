@@ -197,6 +197,8 @@ dialog.sheet::backdrop { background: rgb(0 0 0 / .45); backdrop-filter: blur(2px
 .sheet-body { padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 12px; }
 .sheet-body .seg { margin: 0; }
 .sheet-body > button.primary, .sheet-body > label.button { align-self: flex-start; }
+.sheet-body .card { margin: 0; }
+.sheet-body .banner { margin: 0; }
 
 @media (min-width: 760px) {
   .info { grid-template-columns: 1fr 1fr; }

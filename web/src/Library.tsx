@@ -183,12 +183,12 @@ function Welcome({ onImport }: { onImport: () => void }) {
         <h3>아직 원두가 없어요</h3>
         <p className="muted">레시피를 올리면 여기서 로스터리·원산지·배전도별로 모아 볼 수 있고, 팀원들도 볼 수 있습니다.</p>
         <ol className="steps-guide">
-          <li>ChatGPT 커피 프로젝트에서 원두 레시피를 받고, 답변 맨 끝 📦 JSON을 복사</li>
-          <li><b>가져오기</b>에 붙여넣기 — 또는 빈무위키 앱의 백업 파일(.json)을 한 번에 올리기</li>
+          <li><b>가져오기 › AI로 만들기</b>에 판매 페이지 링크나 봉투 사진을 넣으면 AI가 조사해 레시피를 만들어 줍니다</li>
+          <li>ChatGPT에서 받은 📦 JSON 붙여넣기, 빈무위키 앱 백업 파일(.json) 올리기도 됩니다</li>
         </ol>
         <div className="inline">
           <button className="primary" onClick={onImport}>가져오기</button>
-          <a className="button" href="#/guide">ChatGPT 설정 가이드</a>
+          <a className="button" href="#/guide">사용 가이드</a>
         </div>
       </div>
       <p className="muted small">팀원 레시피는 위쪽 <a href="#/team">팀원</a>에서 볼 수 있습니다.</p>

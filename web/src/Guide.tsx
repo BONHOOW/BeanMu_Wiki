@@ -9,10 +9,25 @@ export function Guide() {
   useTitle('가이드')
   return (
     <section className="guide">
-      <h2>ChatGPT로 레시피 받기</h2>
-      <p className="muted lead">
-        원두를 알려 주면 ChatGPT가 산지·가공·배전도를 조사해 ICED·HOT 레시피를 드리퍼별로 설계하고, 답변 맨 끝에 📦 JSON을 붙여 줍니다.
-        그 JSON을 빈무위키 <b>가져오기</b>에 붙여넣으면 내 원두에 정리되고 팀원도 볼 수 있습니다.
+      <h2>레시피 만드는 법</h2>
+      <p className="muted lead">두 가지 방법이 있습니다. 보통은 <b>AI로 바로 만들기</b>로 충분하고, 더 꼼꼼한 조사나 맛 보정이 필요하면 ChatGPT를 씁니다.</p>
+
+      <div className="card step">
+        <h3><span className="num">AI</span>AI로 바로 만들기<span className="pill">무료 · 설정 없음</span></h3>
+        <ol className="steps-guide">
+          <li><a href="#/">내 원두</a> › <b>+ 가져오기</b> › <b>AI로 만들기</b></li>
+          <li><b>판매 페이지 링크</b>와 <b>봉투·상세페이지 사진</b>을 넣습니다. 둘 다 넣을수록 정확합니다.</li>
+          <li><b>레시피 만들기</b> → 1~2분 뒤 원두 이름·로스터리·배전도를 확인하고 <b>저장</b>.</li>
+        </ol>
+        <p className="muted small">
+          무료 AI라 웹 검색은 못 하고 넣어 준 링크·사진만 읽습니다(이름만으로는 조사 불가). 하루 횟수 한도가 팀 전체 합산이라, 막히면 다음 날 하거나 아래 ChatGPT 방법을 쓰세요.
+          한국 판매 페이지는 배전도·산지가 <b>상세 이미지</b>에만 있는 경우가 많으니 그 부분을 캡처해 올리면 좋습니다.
+        </p>
+      </div>
+
+      <h3 className="section">ChatGPT로 받기 — 더 꼼꼼한 조사·맛 보정</h3>
+      <p className="muted small">
+        원두를 알려 주면 ChatGPT가 웹에서 산지·가공·배전도를 조사해 레시피를 설계하고, 답변 맨 끝에 📦 JSON을 붙여 줍니다. 그 JSON을 <b>가져오기 › ChatGPT JSON</b>에 붙여넣습니다.
       </p>
 
       <Step n={1} title="ChatGPT 프로젝트 만들기" note="처음 한 번">
