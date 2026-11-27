@@ -228,3 +228,26 @@ dialog.sheet::backdrop { background: rgb(0 0 0 / .45); backdrop-filter: blur(2px
   h2 { font-size: 22px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* AI 진행 — 가져오기 창 안과, 창을 닫았을 때 오른쪽 아래(.aipill) */
+.progress { display: flex; flex-direction: column; gap: 8px; }
+.progress .bar { height: 6px; border-radius: 3px; background: var(--tint); overflow: hidden; }
+.progress .bar i { display: block; height: 100%; border-radius: inherit; background: var(--cta); transition: width .4s; }
+.progress .bar.wait i { width: 30% !important; animation: ai-wait 1.4s ease-in-out infinite; }
+@keyframes ai-wait { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+@media (prefers-reduced-motion: reduce) { .progress .bar.wait i { animation: none; } }
+.aipill {
+  position: fixed; z-index: 20; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom));
+  width: min(300px, calc(100vw - 32px)); display: flex; align-items: center; gap: 4px; padding: 4px;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--r-l); box-shadow: 0 10px 30px rgb(20 20 19 / .18);
+}
+.aipill.ok { border-color: color-mix(in srgb, var(--brand) 45%, var(--line)); }
+.aipill.error { border-color: color-mix(in srgb, var(--cherry) 45%, var(--line)); }
+.aipill > button:first-child {
+  flex: 1; min-width: 0; height: auto; display: block; padding: 10px 12px; text-align: left;
+  border: none; background: none; font-weight: 400; white-space: normal;
+}
+.aipill > button:first-child b { font-weight: 600; }
+.aipill > button:first-child:hover { background: var(--tint); }
+/* 진행 표시가 떠 있을 때 페이지 맨 아래 내용이 가려지지 않게 */
+body:has(.aipill) main { padding-bottom: 120px; }

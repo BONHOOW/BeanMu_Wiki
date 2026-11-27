@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { BeanDetail } from './BeanViews'
 import { ADMIN_EMAIL, addInvite, auth, isInvited, listInvites, listMembers, logOut, removeInvite, signIn, touchMember, type Member } from './firebase'
 import { Guide } from './Guide'
+import { AiPill, openImport } from './ImportPage'
 import { Library } from './Library'
 
 interface Route { path: string[]; q: URLSearchParams }
@@ -51,13 +52,13 @@ export function App() {
   const own = page === 'm' && a === user.uid
   const tab = !page || own ? 'home' : page === 'm' || page === 'team' ? 'team' : page
 
-  let body
+  let body, home = false
   if (page === 'team') body = <Members me={user.uid} />
   else if (page === 'admin' && isAdmin) body = <Invites />
   else if (page === 'guide') body = <Guide />
   else if (page === 'm' && a && c) body = <BeanDetail uid={a} beanId={c} own={own} serving={q.get('s')} />
   else if (page === 'm' && a && !own) body = <Library uid={a} facet={q.get('f') ?? 'all'} />
-  else body = <Library uid={user.uid} user={user} facet={q.get('f') ?? 'all'} />
+  else { home = true; body = <Library uid={user.uid} user={user} facet={q.get('f') ?? 'all'} /> }
 
   return (
     <>
@@ -74,6 +75,12 @@ export function App() {
         </nav>
       </header>
       <main>{body}</main>
+      {/* 다른 화면이면 홈으로 옮긴 뒤 열기(이동하면 창이 닫히는 규칙보다 뒤에 열어야 함) */}
+      <AiPill onOpen={() => {
+        if (home) return openImport(true)
+        addEventListener('hashchange', () => openImport(true), { once: true })
+        location.hash = '#/'
+      }} />
     </>
   )
 }

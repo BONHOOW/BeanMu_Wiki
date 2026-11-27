@@ -2,7 +2,7 @@
 import type { User } from 'firebase/auth'
 import { useMemo, useState } from 'react'
 import { BackLink, useLive, useLoad, useTitle } from './App'
-import { ImportDialog, type ImportResult } from './ImportPage'
+import { ImportDialog, type ImportResult, openImport, useAi } from './ImportPage'
 import { RoastBar } from './BeanViews'
 import { getMember, watchBeans } from './firebase'
 import {
@@ -58,7 +58,7 @@ export function Library({ uid, user, facet }: { uid: string; user?: User; facet:
   const [list, err] = useLive<Bean[]>((next, fail) => watchBeans(uid, next, fail), [uid])
   const data = list && ([member ?? null, list] as const)
   const [q, setQ] = useState('')
-  const [importing, setImporting] = useState(false)
+  const importing = useAi((s) => s.open)
   useTitle(own ? undefined : data?.[0]?.name)
   const [done, setDone] = useState<ImportResult | null>(null)
   const base = own ? '#/' : `#/m/${uid}`
@@ -78,10 +78,10 @@ export function Library({ uid, user, facet }: { uid: string; user?: User; facet:
   const recipeMode = facet === 'recipes' || facet === 'hot' || facet === 'iced'
 
   const dialog = importing && user && (
-    <ImportDialog user={user} beans={beans} onClose={() => setImporting(false)}
-      onDone={(r) => { setImporting(false); setDone(r) }} />
+    <ImportDialog user={user} beans={beans} onClose={() => openImport(false)}
+      onDone={(r) => { openImport(false); setDone(r) }} />
   )
-  if (own && beans.length === 0) return <>{dialog}<Welcome onImport={() => setImporting(true)} /></>
+  if (own && beans.length === 0) return <>{dialog}<Welcome onImport={() => openImport(true)} /></>
 
   return (
     <div className="library">
@@ -103,7 +103,7 @@ export function Library({ uid, user, facet }: { uid: string; user?: User; facet:
         {!own && <BackLink href="#/team">팀원</BackLink>}
         <div className="titlebar">
           <h2>{title} <span className="muted">{beans.length}</span></h2>
-          {own && <button className="primary" onClick={() => { setDone(null); setImporting(true) }}>+ 가져오기</button>}
+          {own && <button className="primary" onClick={() => { setDone(null); openImport(true) }}>+ 가져오기</button>}
         </div>
         {done && (
           <p className="banner ok">{done.text} {done.href && <a href={done.href}>보기 ›</a>}

@@ -3,9 +3,11 @@
 // 이 파일은 가져오기 창에서 필요할 때만 불러온다(번들 분리).
 import { AIError, GoogleAIBackend, getAI, getGenerativeModel, type Part } from 'firebase/ai'
 import promptUrl from '../../ChatGPT_Prompt.md?url'
-import { app } from './firebase'
+import { aiResetText, app } from './firebase'
 
-// 무료 한도는 모델마다 따로라, 앞 모델이 한도(429)면 다음 모델로. ponytail: 하루 수십 회 규모 — 더 필요하면 유료 등급
+// 무료 한도는 모델마다 따로라, 앞 모델이 한도(429)·혼잡(5xx)이면 다음 모델로.
+// 하루 한도(팀 공용, 미국 서부 자정 초기화, 2026-11-27 Service Usage API 확인): 3.8 Flash 20 · 3.6 Flash 20 · 3.5 Flash-Lite 500
+// 분당: Flash 5 · Flash-Lite 15 → ImportPage AI_DAILY
 const MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite']
 
 const WEB_RULES = `
@@ -32,7 +34,7 @@ export interface Generated { text: string; model: string; pageRead: boolean | nu
 
 // 한 번에 6개(ICED·HOT × 드리퍼 3). ICED·HOT을 두 요청으로 나누는 것도 실측했지만(2026-11-26, Flash-Lite)
 // 규칙 위반 수·분량이 같았고, 둘째 요청이 앞 레시피를 다시 넣어 중복되는 문제가 생겨 한 번으로 둠.
-export async function generateRecipe(input: { url: string; note: string; photos: File[] }): Promise<Generated> {
+export async function generateRecipe(input: { url: string; note: string; photos: File[] }, onChars?: (n: number) => void): Promise<Generated> {
   const system = (await (await fetch(promptUrl)).text()) + WEB_RULES
   const url = input.url.trim()
   const note = input.note.trim()
@@ -40,27 +42,31 @@ export async function generateRecipe(input: { url: string; note: string; photos:
   const g = await ask(system, [
     { text: [url && `판매 페이지: ${url}`, note && `요청·메모: ${note}`, photos.length && `사진 ${photos.length}장 첨부`].filter(Boolean).join('\n') || '사진의 원두' },
     ...photos,
-  ], !!url)
+  ], !!url, onChars)
   // 근거 없이 지어낸 결과는 보여 주지 않음(실측: 페이지를 못 읽으면 프롬프트 예시 원두를 베껴 냄)
   if (g.pageRead === false && !photos.length) throw new Error('판매 페이지를 읽지 못했습니다. 봉투나 상세페이지 사진을 함께 올려 주세요.')
   if (!g.text.includes('{')) throw new Error('링크·사진에서 원두를 확인하지 못했습니다. 상세페이지 캡처나 봉투 사진을 올려 주세요.')
   return g
 }
 
-/** 모델 체인으로 한 번 요청. 한도·모델 없음·혼잡이면 다음 모델로 */
-async function ask(system: string, parts: Part[], withUrl: boolean): Promise<Generated> {
+/** 모델 체인으로 한 번 요청. 한도·모델 없음·혼잡이면 다음 모델로. 스트리밍으로 받아 글자 수를 진행률로 알림 */
+async function ask(system: string, parts: Part[], withUrl: boolean, onChars?: (n: number) => void): Promise<Generated> {
   const ai = getAI(app, { backend: new GoogleAIBackend() })
   let last: unknown
   for (const model of MODELS) {
     try {
       const m = getGenerativeModel(ai, { model, systemInstruction: system, tools: withUrl ? [{ urlContext: {} }] : undefined }, { timeout: 300_000 })
-      const res = (await m.generateContent({ contents: [{ role: 'user', parts }] })).response
+      onChars?.(0)
+      const r = await m.generateContentStream({ contents: [{ role: 'user', parts }] })
+      let n = 0
+      for await (const c of r.stream) onChars?.(n += c.text().length)
+      const res = await r.response
       const meta = res.candidates?.[0]?.urlContextMetadata?.urlMetadata ?? []
       return { text: res.text(), model, pageRead: withUrl ? meta.some((u) => u.urlRetrievalStatus === 'URL_RETRIEVAL_STATUS_SUCCESS') : null }
     } catch (e) {
       last = e
       const status = e instanceof AIError ? e.customErrorData?.status : undefined
-      if (status !== 429 && status !== 404 && status !== 500 && status !== 503) break
+      if (status !== 429 && status !== 404 && (status ?? 0) < 500) break
     }
   }
   throw new Error(explain(last))
@@ -69,9 +75,10 @@ async function ask(system: string, parts: Part[], withUrl: boolean): Promise<Gen
 function explain(e: unknown): string {
   if (e instanceof AIError) {
     if (e.code === 'api-not-enabled') return 'AI 기능이 아직 켜지지 않았습니다 (관리자: Firebase 콘솔 → AI Logic → Gemini Developer API)'
-    if (e.customErrorData?.status === 429) return '오늘 무료 사용량을 다 썼습니다. 내일 다시 하거나, 가이드의 ChatGPT 방법으로 만들어 주세요.'
+    // 분당 한도(Flash-Lite 15회)일 수도, 하루 한도일 수도 있음 — Google이 구분해 주지 않음
+    if (e.customErrorData?.status === 429) return `무료 사용 한도에 걸렸습니다. 1분 뒤 다시 해 보고, 그래도 안 되면 오늘 한도를 다 쓴 것이라 ${aiResetText()}에 다시 채워집니다. 급하면 가이드의 ChatGPT 방법으로 만들어 주세요.`
     if (e.customErrorData?.status === 401) return 'AI 보안 설정(App Check)에 막혔습니다. 관리자에게 알려 주세요.'
-    if ([500, 503].includes(e.customErrorData?.status ?? 0)) return 'AI 서버가 지금 붐빕니다. 잠시 뒤 다시 시도하거나, 가이드의 ChatGPT 방법으로 만들어 주세요.'
+    if ((e.customErrorData?.status ?? 0) >= 500) return 'AI 서버가 지금 붐빕니다. 잠시 뒤 다시 시도하거나, 가이드의 ChatGPT 방법으로 만들어 주세요.'
   }
   return String((e as Error)?.message ?? e)
 }

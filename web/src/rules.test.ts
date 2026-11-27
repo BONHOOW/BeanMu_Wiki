@@ -1,7 +1,7 @@
 // firestore.rules 검증 — `npm run test:rules` (Firestore 에뮬레이터 필요, Java 11+)
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import { readFileSync } from 'node:fs'
-import { deleteDoc, doc, getDoc, setDoc } from 'firebase/firestore'
+import { deleteDoc, doc, getDoc, increment, setDoc } from 'firebase/firestore'
 import { afterAll, beforeAll, describe, it } from 'vitest'
 
 let env: RulesTestEnvironment
@@ -42,6 +42,16 @@ describe('firestore.rules', () => {
     await assertSucceeds(getDoc(doc(friend(), 'allowlist/friend@gmail.com')))
     await assertFails(getDoc(doc(friend(), 'allowlist/new@gmail.com')))
     await assertFails(getDoc(doc(stranger(), "allowlist/friend@gmail.com")))
+  })
+  it('AI usage: invited users count up by one only', async () => {
+    const day = (db: ReturnType<typeof friend>) => doc(db, 'usage/2026-11-26')
+    await assertSucceeds(setDoc(day(friend()), { count: increment(1) }, { merge: true }))
+    await assertSucceeds(setDoc(day(admin()), { count: increment(1) }, { merge: true }))
+    await assertSucceeds(getDoc(day(friend())))
+    await assertFails(setDoc(day(friend()), { count: 0 }))
+    await assertFails(setDoc(day(friend()), { count: increment(5) }, { merge: true }))
+    await assertFails(setDoc(day(stranger()), { count: increment(1) }, { merge: true }))
+    await assertFails(getDoc(day(stranger())))
   })
   it('unverified email is not admin', async () => {
     const fake = env.authenticatedContext('fake', { email: 'gkh30878@gmail.com', email_verified: false }).firestore()

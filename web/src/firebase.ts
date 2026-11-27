@@ -1,7 +1,7 @@
 import { initializeApp } from 'firebase/app'
 import { GoogleAuthProvider, connectAuthEmulator, getAuth, signInWithPopup, signOut, type User } from 'firebase/auth'
 import {
-  collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocs, initializeFirestore, onSnapshot, orderBy,
+  collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocs, increment, initializeFirestore, onSnapshot, orderBy,
   persistentLocalCache, persistentMultipleTabManager, query, serverTimestamp, setDoc, writeBatch,
 } from 'firebase/firestore'
 import type { Bean } from './model'
@@ -100,3 +100,17 @@ export async function listInvites(): Promise<Invite[]> {
 }
 export const addInvite = (email: string) => setDoc(doc(db, 'allowlist', emailKey(email)), { addedAt: serverTimestamp() })
 export const removeInvite = (email: string) => deleteDoc(doc(db, 'allowlist', email))
+
+// AI 무료 한도는 프로젝트(팀) 공용이고 미국 서부 자정에 다시 채워짐 — 하루 사용 횟수도 그 날짜로 셈
+const LA = { timeZone: 'America/Los_Angeles' }
+const aiDoc = () => doc(db, 'usage', new Date().toLocaleDateString('en-CA', LA))
+/** 오늘 AI로 레시피를 만든 횟수(팀 전체) 실시간 */
+export const watchAiUsage = (next: (n: number) => void, fail: (e: Error) => void) =>
+  onSnapshot(aiDoc(), (d) => next(d.data()?.count ?? 0), fail)
+/** 레시피가 만들어졌을 때 1 차감(규칙상 1씩만 올릴 수 있음) */
+export const countAiUse = () => setDoc(aiDoc(), { count: increment(1) }, { merge: true })
+/** 다음 초기화 시각(이 기기 시간대), 예: "오후 5시" */
+export function aiResetText() {
+  const [h, m, s] = new Date().toLocaleTimeString('en-GB', LA).split(':').map(Number)
+  return new Date(Date.now() + ((24 - h) * 3600 - m * 60 - s) * 1000).toLocaleTimeString('ko-KR', { hour: 'numeric' })
+}

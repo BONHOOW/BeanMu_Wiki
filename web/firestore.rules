@@ -21,5 +21,11 @@ service cloud.firestore {
         allow write: if invited() && request.auth.uid == uid;
       }
     }
+    // AI 하루 사용 횟수(팀 공용, 날짜별 문서) — 초대된 사람이 1씩만 올림
+    match /usage/{day} {
+      allow read: if invited();
+      allow create: if invited() && request.resource.data.keys().hasOnly(['count']) && request.resource.data.count == 1;
+      allow update: if invited() && request.resource.data.keys().hasOnly(['count']) && request.resource.data.count == resource.data.count + 1;
+    }
   }
 }

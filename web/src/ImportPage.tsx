@@ -1,9 +1,90 @@
 import type { User } from 'firebase/auth'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { saveBeans } from './firebase'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useLive } from './App'
+import { aiResetText, countAiUse, saveBeans, watchAiUsage } from './firebase'
 import { type Bean, type ImportResult as Parsed, alignImport, mergeImport, parseImport, parseSnapshot } from './model'
 
 export interface ImportResult { text: string; href?: string }
+
+// 무료 하루 한도(팀 공용). 실제로 답하는 건 거의 3.5 Flash-Lite(500회) — Flash 둘(각 20회)은 혼잡으로 자주 실패해 빼고 셈.
+// 앱이 센 횟수라 실패한 시도(Google은 셈)는 빠짐 → 실제 남은 양보다 조금 많게 보일 수 있음
+const AI_DAILY = 500
+// 진행률 기준 — 실측 답변 길이 6,100~8,000자
+const AI_CHARS = 7500
+
+/** AI 작업은 가져오기 창 밖(모듈)에 둬서 창을 닫아도 계속되고, 오른쪽 아래 AiPill로 보임 */
+interface AiInput { url: string; note: string; photos: File[] }
+interface AiJob {
+  started: number; input: AiInput; chars: number
+  draft?: { imp: Parsed; model: string; pageRead: boolean | null }; error?: string
+}
+let ai: { job: AiJob | null; open: boolean } = { job: null, open: false }
+const subs = new Set<() => void>()
+const setAi = (p: Partial<typeof ai>) => { ai = { ...ai, ...p }; subs.forEach((f) => f()) }
+const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }
+/** pick이 고른 값이 바뀔 때만 다시 그림(진행률 갱신마다 홈 목록이 다시 그려지지 않게) */
+export const useAi = <T,>(pick: (s: typeof ai) => T) => useSyncExternalStore(subscribe, () => pick(ai))
+export const openImport = (open: boolean) => setAi({ open })
+// 창이 열린 채로 페이지가 바뀌면(뒤로 가기·링크) 닫힌 것으로 — 그래야 오른쪽 아래 진행 표시가 보임.
+// 창 안에서 들으면 안 됨: React가 hashchange를 즉시 처리해 창을 먼저 지우고, 지워진 창의 리스너는 불리지 않음(실측)
+addEventListener('hashchange', () => { if (ai.open) setAi({ open: false }) })
+
+function startJob(input: AiInput) {
+  const started = Date.now()
+  const put = (p: Partial<AiJob>) => { if (ai.job?.started === started) setAi({ job: { ...ai.job, ...p } }) }
+  setAi({ job: { started, input, chars: 0 } })
+  import('./ai')
+    // 글자가 올 때마다(초당 수십 번)가 아니라 1%가 바뀔 때만 알림
+    .then(({ generateRecipe }) => generateRecipe(input, (chars) => {
+      if (Math.floor(chars / (AI_CHARS / 100)) !== Math.floor((ai.job?.chars ?? 0) / (AI_CHARS / 100))) put({ chars })
+    }))
+    .then((g) => {
+      put({ draft: { imp: parseImport(g.text), model: g.model, pageRead: g.pageRead } })
+      countAiUse().catch(() => {}) // 레시피가 나왔을 때만 차감
+    })
+    .catch((e) => put({ error: String(e?.message ?? e) }))
+}
+
+function useSeconds(since?: number) {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (!since) return
+    const t = setInterval(() => tick((n) => n + 1), 1000)
+    return () => clearInterval(t)
+  }, [since])
+  return since ? Math.floor((Date.now() - since) / 1000) : 0
+}
+
+/** 첫 글자 전엔 조사·설계 중(흐르는 막대 — 페이지 읽기와 생각. Flash가 답하면 3분 넘게 걸리기도 함), 이후엔 받은 글자 수로 % */
+function Progress({ job }: { job: AiJob }) {
+  const sec = useSeconds(job.started)
+  const pct = Math.min(99, Math.round((job.chars / AI_CHARS) * 100))
+  return (
+    <span className="progress">
+      <span className="small">{job.chars ? `레시피 쓰는 중 ${pct}%` : '원두 조사·설계 중'} · {sec}초</span>
+      <span className={`bar ${job.chars ? '' : 'wait'}`}><i style={{ width: `${pct}%` }} /></span>
+    </span>
+  )
+}
+
+/** 가져오기 창을 닫았을 때 오른쪽 아래에 남는 진행 표시. 누르면 창을 다시 엶 */
+export function AiPill({ onOpen }: { onOpen: () => void }) {
+  const job = useAi((s) => s.job)
+  const open = useAi((s) => s.open)
+  if (!job || open) return null
+  const done = job.draft || job.error
+  return (
+    <div className={`aipill ${job.error ? 'error' : job.draft ? 'ok' : ''}`} role="status">
+      <button type="button" onClick={onOpen}>
+        {job.draft ? <><b>레시피 완성</b><span className="small muted block">{job.draft.imp.bean.name} · 눌러서 저장</span></>
+          : job.error ? <><b>레시피를 만들지 못했습니다</b><span className="small muted block">눌러서 보기</span></>
+          : <Progress job={job} />}
+      </button>
+      {done && <button type="button" className="link" aria-label="닫기"
+        onClick={() => (!job.draft || confirm('저장하지 않은 레시피를 버릴까요?')) && setAi({ job: null })}>✕</button>}
+    </div>
+  )
+}
 
 /** 홈의 "+ 가져오기"로 여는 창. AI로 만들기 / ChatGPT JSON 붙여넣기 / 앱 백업 파일 */
 export function ImportDialog({ user, beans, onClose, onDone }: {
@@ -28,6 +109,7 @@ export function ImportDialog({ user, beans, onClose, onDone }: {
     const [existing, imp] = alignImport(beans, raw)
     const bean = mergeImport(existing, imp)
     await saveBeans(user.uid, [bean])
+    if (ai.job?.draft?.imp === raw) setAi({ job: null })
     return { text: `${existing ? '갱신' : '추가'}: ${imp.bean.name} (레시피 ${imp.brews.length}개)`, href: `#/m/${user.uid}/b/${bean.id}` }
   })
 
@@ -38,7 +120,7 @@ export function ImportDialog({ user, beans, onClose, onDone }: {
   })
 
   return (
-    <dialog ref={ref} className="sheet" onClose={onClose} onClick={(e) => e.target === ref.current && !busy && ref.current?.close()}>
+    <dialog ref={ref} className="sheet" onClose={() => { if (ai.job?.error) setAi({ job: null }); onClose() }} onClick={(e) => e.target === ref.current && !busy && ref.current?.close()}>
       <div className="sheet-body">
         <div className="titlebar">
           <h2>가져오기</h2>
@@ -50,7 +132,7 @@ export function ImportDialog({ user, beans, onClose, onDone }: {
           ))}
         </div>
 
-        {tab === 'ai' && <AiTab busy={busy} run={run} save={save} />}
+        {tab === 'ai' && <AiTab busy={busy} save={save} />}
         {tab === 'json' && (
           <>
             <p className="muted small">ChatGPT 답변 맨 끝의 📦 JSON 블록을 통째로 붙여넣으세요(코드블록 표시가 섞여도 됩니다). 이미 있는 이름의 원두는 정보와 ★ 기준 레시피가 새것으로 바뀝니다. 처음이면 <a href="#/guide" onClick={() => ref.current?.close()}>가이드</a>부터.</p>
@@ -75,19 +157,21 @@ export function ImportDialog({ user, beans, onClose, onDone }: {
 }
 
 /** 판매 페이지 링크·사진 → Gemini가 조사·설계 → 미리 보고 저장 */
-function AiTab({ busy, run, save }: { busy: boolean; run: (job: () => Promise<void>) => Promise<void>; save: (imp: Parsed) => void }) {
-  const [url, setUrl] = useState('')
-  const [note, setNote] = useState('')
-  const [photos, setPhotos] = useState<File[]>([])
-  const [draft, setDraft] = useState<{ imp: Parsed; model: string; pageRead: boolean | null } | null>(null)
-  const [sec, setSec] = useState(0)
+function AiTab({ busy, save }: { busy: boolean; save: (imp: Parsed) => void }) {
+  const job = useAi((s) => s.job)
+  const [used] = useLive<number>(watchAiUsage, [])
+  const [url, setUrl] = useState(job?.input.url ?? '')
+  const [note, setNote] = useState(job?.input.note ?? '')
+  const [photos, setPhotos] = useState<File[]>(job?.input.photos ?? [])
   const addPhotos = (files: Iterable<File>) => setPhotos((p) => [...p, ...[...files].filter((f) => f.type.startsWith('image/'))].slice(0, 6))
   const thumbs = useMemo(() => photos.map((f) => URL.createObjectURL(f)), [photos])
   useEffect(() => () => thumbs.forEach((u) => URL.revokeObjectURL(u)), [thumbs])
+  const editing = !job || !!job.error
+  const left = used === undefined ? undefined : Math.max(0, AI_DAILY - used)
 
   // 복사한 사진은 창 어디서든 ⌘V/Ctrl+V로 들어옴(휴대폰은 아래 붙여넣기 칸을 길게 눌러 붙여넣기)
   useEffect(() => {
-    if (busy || draft) return
+    if (!editing) return
     const onPaste = (e: ClipboardEvent) => {
       const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'))
       if (!files.length) return
@@ -96,68 +180,69 @@ function AiTab({ busy, run, save }: { busy: boolean; run: (job: () => Promise<vo
     }
     addEventListener('paste', onPaste)
     return () => removeEventListener('paste', onPaste)
-  }, [busy, draft])
+  }, [editing])
 
-  useEffect(() => {
-    if (!busy) return
-    setSec(0)
-    const t = setInterval(() => setSec((s) => s + 1), 1000)
-    return () => clearInterval(t)
-  }, [busy])
-
-  const generate = () => run(async () => {
-    const { generateRecipe } = await import('./ai')
-    const g = await generateRecipe({ url, note, photos })
-    setDraft({ imp: parseImport(g.text), model: g.model, pageRead: g.pageRead })
-  })
-
-  if (draft) {
-    const b = draft.imp.bean
+  if (job?.draft) {
+    const { imp, model, pageRead } = job.draft
+    const b = imp.bean
     return (
       <>
         <div className="card draft">
           <b>{b.name}</b>{b.isBlend && <span className="pill">블렌드</span>}
           <span className="muted small block">{[b.roaster, b.country, b.process, b.roastLevel].filter(Boolean).join(' · ')}</span>
           {b.cupNotes.length > 0 && <span className="small block">{b.cupNotes.join(', ')}</span>}
-          <span className="muted small block">레시피 {draft.imp.brews.length}개 · {draft.model}</span>
+          <span className="muted small block">레시피 {imp.brews.length}개 · {model}</span>
         </div>
-        {draft.pageRead === false && <p className="banner error small">판매 페이지를 읽지 못해 사진·이름으로만 조사했습니다. 정보가 틀리면 상세페이지 캡처를 올려 다시 만들어 주세요.</p>}
+        {pageRead === false && <p className="banner error small">판매 페이지를 읽지 못해 사진·이름으로만 조사했습니다. 정보가 틀리면 상세페이지 캡처를 올려 다시 만들어 주세요.</p>}
         <p className="muted small">원두 이름·로스터리·배전도가 맞는지 확인하고 저장하세요. 저장하면 원두 화면에서 레시피를 볼 수 있습니다.</p>
         <div className="inline">
-          <button className="primary" disabled={busy} onClick={() => save(draft.imp)}>{busy ? '저장하는 중…' : '저장'}</button>
-          <button disabled={busy} onClick={() => setDraft(null)}>다시 만들기</button>
+          <button className="primary" disabled={busy} onClick={() => save(imp)}>{busy ? '저장하는 중…' : '저장'}</button>
+          <button disabled={busy} onClick={() => setAi({ job: null })}>다시 만들기</button>
         </div>
+      </>
+    )
+  }
+
+  if (job && !job.error) {
+    return (
+      <>
+        <div className="card"><Progress job={job} /></div>
+        <p className="muted small">보통 1분 안팎, AI가 붐비면 3~4분 걸립니다. <b>창을 닫고 다른 레시피를 봐도 계속 만들고</b>, 오른쪽 아래에 진행 상황이 보입니다. 브라우저 탭만 닫지 마세요.</p>
       </>
     )
   }
 
   return (
     <>
-      <p className="muted small">판매 페이지 링크나 원두 봉투·상세페이지 사진을 넣으면 AI가 원두를 조사해 ICED·HOT 레시피 6개를 만듭니다. <b>둘 다 넣으면 가장 정확합니다.</b> 무료라 하루 횟수에 한도가 있습니다.</p>
-      <input type="url" inputMode="url" placeholder="판매 페이지 링크 (https://…)" value={url} onChange={(e) => setUrl(e.target.value)} disabled={busy} aria-label="판매 페이지 링크" />
+      <p className="muted small">판매 페이지 링크나 원두 봉투·상세페이지 사진을 넣으면 AI가 원두를 조사해 ICED·HOT 레시피 6개를 만듭니다. <b>둘 다 넣으면 가장 정확합니다.</b></p>
+      <input type="url" inputMode="url" placeholder="판매 페이지 링크 (https://…)" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="판매 페이지 링크" />
       {/* 붙여넣기 칸: 내용은 항상 비워 둠(글자 입력 막음). 휴대폰에서 길게 눌러 '붙여넣기' 메뉴를 띄우는 용도 */}
-      <div className="dropzone" contentEditable={!busy} suppressContentEditableWarning inputMode="none" role="textbox" aria-label="사진 붙여넣기"
+      <div className="dropzone" contentEditable suppressContentEditableWarning inputMode="none" role="textbox" aria-label="사진 붙여넣기"
         data-placeholder="복사한 사진을 붙여넣기 (⌘V · 길게 눌러 붙여넣기) 또는 끌어다 놓기"
         onKeyDown={(e) => { if (!e.metaKey && !e.ctrlKey && e.key !== 'Tab') e.preventDefault() }}
         onInput={(e) => { e.currentTarget.textContent = '' }}
-        onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (!busy) addPhotos(e.dataTransfer.files) }} />
+        onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); addPhotos(e.dataTransfer.files) }} />
       <div className="thumbs">
         {thumbs.map((src, i) => (
           <span key={src} className="thumb">
             <img src={src} alt={`사진 ${i + 1}`} />
-            <button type="button" aria-label={`사진 ${i + 1} 빼기`} disabled={busy} onClick={() => setPhotos((p) => p.filter((_, k) => k !== i))}>✕</button>
+            <button type="button" aria-label={`사진 ${i + 1} 빼기`} onClick={() => setPhotos((p) => p.filter((_, k) => k !== i))}>✕</button>
           </span>
         ))}
-        <label className={`button ${busy || photos.length >= 6 ? 'disabled' : ''}`}>
+        <label className={`button ${photos.length >= 6 ? 'disabled' : ''}`}>
           {photos.length ? `사진 추가 (${photos.length}/6)` : '사진 선택 (봉투·상세페이지)'}
-          <input type="file" accept="image/*" multiple hidden disabled={busy} onChange={(e) => { addPhotos(e.target.files ?? []); e.target.value = '' }} />
+          <input type="file" accept="image/*" multiple hidden onChange={(e) => { addPhotos(e.target.files ?? []); e.target.value = '' }} />
         </label>
       </div>
-      <input placeholder="요청 (선택) — 예: 아이스만" value={note} onChange={(e) => setNote(e.target.value)} disabled={busy} aria-label="원두 이름·요청" />
-      <button className="primary" disabled={busy || (!url.trim() && !photos.length)} onClick={generate}>
-        {busy ? `조사하고 설계하는 중… ${sec}초` : '레시피 만들기'}
-      </button>
-      {busy && <p className="muted small">보통 1~2분 걸립니다. 창을 닫지 마세요.</p>}
+      <input placeholder="요청 (선택) — 예: 아이스만" value={note} onChange={(e) => setNote(e.target.value)} aria-label="원두 이름·요청" />
+      <button className="primary" disabled={(!url.trim() && !photos.length) || left === 0} onClick={() => startJob({ url, note, photos })}>레시피 만들기</button>
+      {left !== undefined && (
+        <p className="muted small">
+          {left === 0 ? <><b>오늘 횟수를 다 썼습니다.</b> {aiResetText()}에 다시 채워집니다. 그동안은 <a href="#/guide">가이드</a>의 ChatGPT 방법으로 만들어 주세요.</>
+            : <>오늘 남은 횟수 <b>{left}</b> / {AI_DAILY} · 팀 공용, 레시피가 만들어질 때 1회 차감 · 매일 {aiResetText()} 초기화</>}
+        </p>
+      )}
+      {job?.error && <p className="error">실패했습니다: {job.error}</p>}
     </>
   )
 }
