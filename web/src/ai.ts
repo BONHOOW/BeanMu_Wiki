@@ -5,6 +5,7 @@ import { AIError, GoogleAIBackend, getAI, getGenerativeModel, type Part } from '
 import promptUrl from '../../ChatGPT_Prompt.md?url'
 import rules from './ai-rules.md?raw'
 import { aiResetText, app } from './firebase'
+import type { Equipment } from './model'
 
 // 무료 한도는 모델마다 따로라, 앞 모델이 한도(429)·혼잡(5xx)이면 다음 모델로.
 // 하루 한도(팀 공용, 미국 서부 자정 초기화, 2026-11-27 Service Usage API 확인): 3.8 Flash 20 · 3.6 Flash 20 · 3.5 Flash-Lite 500
@@ -15,14 +16,16 @@ export interface Generated { text: string; model: string; pageRead: boolean | nu
 
 // 한 번에 6개(ICED·HOT × 드리퍼 3). ICED·HOT을 두 요청으로 나누는 것도 실측했지만(2026-11-26, Flash-Lite)
 // 규칙 위반 수·분량이 같았고, 둘째 요청이 앞 레시피를 다시 넣어 중복되는 문제가 생겨 한 번으로 둠.
-export async function generateRecipe(input: { url: string; note: string; photos: File[] }, onChars?: (n: number) => void): Promise<Generated> {
+export async function generateRecipe(input: { url: string; note: string; photos: File[]; equipment: Equipment }, onChars?: (n: number) => void): Promise<Generated> {
   // 지침 = 프롬프트 + ai-rules.md. 앱은 같은 글을 배포된 /ai/prompt.md로 받음(vite.config.ts — 이어 붙이는 방식을 같게)
   const system = (await (await fetch(promptUrl)).text()) + '\n\n' + rules
   const url = input.url.trim()
   const note = input.note.trim()
   const photos = await Promise.all(input.photos.map(toJpegPart))
   const g = await ask(system, [
-    { text: [url && `판매 페이지: ${url}`, note && `요청·메모: ${note}`, photos.length && `사진 ${photos.length}장 첨부`].filter(Boolean).join('\n') || '사진의 원두' },
+    // 장비 줄은 ai-rules.md '장비' 절이 읽음(없으면 프롬프트의 고정 장비 — 앱은 보내지 않음)
+    { text: [url && `판매 페이지: ${url}`, note && `요청·메모: ${note}`, photos.length && `사진 ${photos.length}장 첨부`,
+      `장비: 드리퍼 ${input.equipment.drippers.join(', ')} / 그라인더 ${input.equipment.grinders.join(', ')}`].filter(Boolean).join('\n') },
     ...photos,
   ], !!url, onChars)
   // 근거 없이 지어낸 결과는 보여 주지 않음(실측: 페이지를 못 읽으면 프롬프트 예시 원두를 베껴 냄)

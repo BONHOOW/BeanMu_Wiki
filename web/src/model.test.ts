@@ -1,20 +1,20 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
-  alignImport, canonicalMethod, dripperSiblings, finalRatioText, flowSplit, grindParts, memoHtml, mergeImport,
-  parseImport, parseSnapshot, recipeCards, secondsFrom,
+  DEFAULT_EQUIPMENT, DRIPPERS, MAX_DRIPPERS, alignImport, canonicalMethod, dripperSiblings, equipmentOf, finalRatioText, flowSplit,
+  grindParts, memoHtml, mergeImport, parseImport, parseSnapshot, recipeCards, secondsFrom,
 } from './model'
 
 const example = readFileSync(new URL('../../docs/import-example.json', import.meta.url), 'utf8')
 
 describe('parseImport', () => {
-  it('reads the prompt example: 6 favorites across 3 drippers, 4 grinders', () => {
+  it('reads the prompt example: 6 favorites across 3 drippers, 5 grinders', () => {
     const r = parseImport('```json\n' + example + '\n```')   // 코드블록 감싸도 됨
     expect(r.brews).toHaveLength(6)
     expect(r.brews.every((b) => b.isFavorite)).toBe(true)
     expect(new Set(r.brews.map((b) => b.method))).toEqual(new Set(['V60', 'V60 NEO', 'V60 NEO 스위치']))
     for (const b of r.brews) {
-      expect(grindParts(b.grind)).toHaveLength(4)
+      expect(grindParts(b.grind)).toHaveLength(5)
       expect(b.waterGrams).toBe(b.steps.at(-1)!.grams)
       expect(b.iceGrams === null).toBe(!b.isIced)
     }
@@ -118,5 +118,20 @@ describe('prompt example follows the prompt rules', () => {
         expect(secondsFrom(r.time)).toBeGreaterThanOrEqual(180)
       }
     }
+  })
+})
+
+describe('equipment', () => {
+  it('keeps only known items in list order, falls back to defaults, caps drippers', () => {
+    expect(equipmentOf(undefined)).toEqual(DEFAULT_EQUIPMENT)
+    expect(equipmentOf({ drippers: ['클레버', 'V60', '없는 드리퍼'], grinders: [] }))
+      .toEqual({ drippers: ['V60', '클레버'], grinders: DEFAULT_EQUIPMENT.grinders })
+    expect(equipmentOf({ drippers: DRIPPERS }).drippers).toHaveLength(MAX_DRIPPERS)
+  })
+  it('maps teammate dripper names', () => {
+    expect(canonicalMethod('Hario Switch')).toBe('하리오 스위치')
+    expect(canonicalMethod('오리가미 에어')).toBe('오리가미')
+    expect(canonicalMethod('Clever Dripper')).toBe('클레버')
+    expect(canonicalMethod('스위치')).toBe('V60 NEO 스위치')   // 본호님 ChatGPT 출력은 그대로
   })
 })

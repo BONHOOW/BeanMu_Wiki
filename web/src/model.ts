@@ -38,7 +38,21 @@ export interface Bean {
   brews: Brew[]
 }
 
-export const BREW_METHODS = ['V60', 'V60 NEO', 'V60 NEO 스위치', '칼리타 101', '칼리타 웨이브', '오리가미', '에어로프레스', '프렌치프레스', '모카포트', '에스프레소', '콜드브루', '기타']
+export const BREW_METHODS = ['V60', 'V60 NEO', 'V60 NEO 스위치', '하리오 스위치', '칼리타 101', '칼리타 웨이브', '오리가미', '클레버', '에어로프레스', '프렌치프레스', '모카포트', '에스프레소', '콜드브루', '기타']
+
+/** AI로 만들기 장비(회원마다 저장). 고른 드리퍼마다 ICED·HOT 1개씩 — 기본은 프롬프트의 고정 장비 */
+export interface Equipment { drippers: string[]; grinders: string[] }
+export const DRIPPERS = ['V60', 'V60 NEO', 'V60 NEO 스위치', '하리오 스위치', '칼리타 웨이브', '칼리타 101', '오리가미', '클레버']
+export const GRINDERS = ['타임모어 C3S', '타임모어 S5 PRO', '코만단테 C40', '홀츠클로츠 E80', '홀츠클로츠 매버릭 1.0']
+export const MAX_DRIPPERS = 3 // 레시피 6개(답변 ~7,500자)까지 — 더 늘리면 무료 모델 답이 잘리거나 규칙을 덜 지킴
+export const DEFAULT_EQUIPMENT: Equipment = { drippers: DRIPPERS.slice(0, 3), grinders: GRINDERS }
+
+/** 저장값에서 지금 목록에 있는 것만 목록 순으로. 드리퍼·그라인더가 하나도 없으면 기본 */
+export function equipmentOf(saved?: Partial<Equipment> | null): Equipment {
+  const pick = (all: string[], got: unknown) => all.filter((x) => Array.isArray(got) && got.includes(x))
+  const drippers = pick(DRIPPERS, saved?.drippers).slice(0, MAX_DRIPPERS), grinders = pick(GRINDERS, saved?.grinders)
+  return { drippers: drippers.length ? drippers : DEFAULT_EQUIPMENT.drippers, grinders: grinders.length ? grinders : DEFAULT_EQUIPMENT.grinders }
+}
 
 export const ROAST_LEVELS: [string, string][] = [
   ['라이트', '#C9A277'], ['라이트 미디엄', '#B38A5C'], ['미디엄 라이트', '#9C7247'], ['미디엄', '#7F5A38'],
@@ -58,7 +72,8 @@ const ALIASES: Record<string, string> = {
   칼리타웨이브: '칼리타 웨이브', kalitawave: '칼리타 웨이브', 웨이브: '칼리타 웨이브',
   v60: 'V60', 하리오v60: 'V60', hariov60: 'V60', 하리오: 'V60',
   v60네오: 'V60 NEO', 네오: 'V60 NEO', 하리오v60neo: 'V60 NEO', hariov60neo: 'V60 NEO', neo: 'V60 NEO',
-  origami: '오리가미', switch: 'V60 NEO 스위치', 스위치: 'V60 NEO 스위치', 하리오스위치: 'V60 NEO 스위치', neo스위치: 'V60 NEO 스위치',
+  origami: '오리가미', origamiair: '오리가미', 오리가미에어: '오리가미', clever: '클레버', 클레버드리퍼: '클레버', cleverdripper: '클레버',
+  switch: 'V60 NEO 스위치', 스위치: 'V60 NEO 스위치', 하리오스위치: '하리오 스위치', harioswitch: '하리오 스위치', neo스위치: 'V60 NEO 스위치',
   네오스위치: 'V60 NEO 스위치', v60neoswitch: 'V60 NEO 스위치', neoswitch: 'V60 NEO 스위치', aeropress: '에어로프레스',
 }
 

@@ -253,7 +253,7 @@ final class Tombstone {
     init(uuid: UUID, kind: String) { self.uuid = uuid; self.kind = kind }
 }
 
-let brewMethods = ["V60", "V60 NEO", "V60 NEO 스위치", "칼리타 101", "칼리타 웨이브", "오리가미", "에어로프레스", "프렌치프레스", "모카포트", "에스프레소", "콜드브루", "기타"]
+let brewMethods = ["V60", "V60 NEO", "V60 NEO 스위치", "하리오 스위치", "칼리타 101", "칼리타 웨이브", "오리가미", "클레버", "에어로프레스", "프렌치프레스", "모카포트", "에스프레소", "콜드브루", "기타"]   // 웹 model.ts BREW_METHODS와 같게
 
 /// 드리퍼 정렬 순서: 목록에 있는 것 먼저(목록 순), 없는 것은 이름순으로 뒤에
 func methodOrder(_ method: String) -> (Int, String) { (brewMethods.firstIndex(of: method) ?? brewMethods.count, method) }
@@ -266,7 +266,8 @@ func canonicalMethod(_ raw: String) -> String {
         "칼리타웨이브": "칼리타 웨이브", "kalitawave": "칼리타 웨이브", "웨이브": "칼리타 웨이브",
         "v60": "V60", "하리오v60": "V60", "hariov60": "V60", "하리오": "V60",
         "v60네오": "V60 NEO", "네오": "V60 NEO", "하리오v60neo": "V60 NEO", "hariov60neo": "V60 NEO", "neo": "V60 NEO",
-        "origami": "오리가미", "switch": "V60 NEO 스위치", "스위치": "V60 NEO 스위치", "하리오스위치": "V60 NEO 스위치", "neo스위치": "V60 NEO 스위치", "네오스위치": "V60 NEO 스위치", "v60neoswitch": "V60 NEO 스위치", "neoswitch": "V60 NEO 스위치", "aeropress": "에어로프레스",
+        "origami": "오리가미", "origamiair": "오리가미", "오리가미에어": "오리가미", "clever": "클레버", "클레버드리퍼": "클레버", "cleverdripper": "클레버",
+        "switch": "V60 NEO 스위치", "스위치": "V60 NEO 스위치", "하리오스위치": "하리오 스위치", "harioswitch": "하리오 스위치", "neo스위치": "V60 NEO 스위치", "네오스위치": "V60 NEO 스위치", "v60neoswitch": "V60 NEO 스위치", "neoswitch": "V60 NEO 스위치", "aeropress": "에어로프레스",
     ]
     if let hit = aliases[key] { return hit }
     return brewMethods.first { matchKey($0) == key } ?? raw.trimmingCharacters(in: .whitespaces)

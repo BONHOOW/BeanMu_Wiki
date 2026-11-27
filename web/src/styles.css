@@ -198,6 +198,12 @@ dialog.sheet::backdrop { background: rgb(0 0 0 / .45); backdrop-filter: blur(2px
 .sheet-body .seg { margin: 0; }
 .sheet-body > button.primary, .sheet-body > label.button { align-self: flex-start; }
 .sheet-body .card { margin: 0; }
+.equip { border: 1px solid var(--line); border-radius: var(--r); padding: 10px 14px; }
+.equip summary { cursor: pointer; font-weight: 600; }
+.equip p { margin: 10px 0 4px; }
+.checks { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.checks label { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
+.checks input { width: 16px; height: 16px; padding: 0; accent-color: var(--brand); }
 .dropzone { border: 1.5px dashed var(--line); border-radius: var(--r); padding: 16px; min-height: 56px; color: var(--muted); font-size: 14px; text-align: center; cursor: text; caret-color: transparent; outline: none; }
 .dropzone:empty::before { content: attr(data-placeholder); }
 .dropzone:focus { border-color: var(--brand); box-shadow: var(--ring); }

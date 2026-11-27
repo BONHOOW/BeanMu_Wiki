@@ -121,7 +121,7 @@ struct ModelTests {
         #expect(Set(bean.brews.map(\.method)) == ["V60", "V60 NEO", "V60 NEO 스위치"])
         for b in bean.brews {
             #expect(b.waterGrams == b.steps.last?.grams)
-            #expect(b.grindParts.count == 4)   // C3S · S5 PRO · C40 · E80
+            #expect(b.grindParts.count == 5)   // C3S · S5 PRO · C40 · E80 · 매버릭
             #expect(b.steps.dropLast().allSatisfy { $0.flowSplit.flow != nil || $0.note.contains("밸브") })   // 마지막(드리퍼 제거)·밸브 단계 외 모든 푸어에 g/s
         }
     }

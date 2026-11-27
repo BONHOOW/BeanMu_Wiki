@@ -4,7 +4,7 @@ import {
   collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocs, increment, initializeFirestore, onSnapshot, orderBy,
   persistentLocalCache, persistentMultipleTabManager, query, serverTimestamp, setDoc, writeBatch,
 } from 'firebase/firestore'
-import type { Bean } from './model'
+import { type Bean, type Equipment, equipmentOf } from './model'
 
 const env = import.meta.env
 export const app = initializeApp({
@@ -43,6 +43,11 @@ export async function touchMember(user: User) {
     name: user.displayName ?? user.email, photoURL: user.photoURL ?? '', email: user.email ?? '',
   }, { merge: true })
 }
+
+/** AI로 만들기 장비 — 회원 문서의 equipment(없으면 기본) */
+export const watchEquipment = (uid: string) => (next: (e: Equipment) => void, fail: (e: Error) => void) =>
+  onSnapshot(doc(db, 'members', uid), (d) => next(equipmentOf(d.data()?.equipment)), fail)
+export const saveEquipment = (uid: string, equipment: Equipment) => setDoc(doc(db, 'members', uid), { equipment }, { merge: true })
 
 export async function listMembers(): Promise<Member[]> {
   const snap = await getDocs(query(collection(db, 'members'), orderBy('name')))

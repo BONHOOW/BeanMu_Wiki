@@ -1,19 +1,22 @@
 import type { User } from 'firebase/auth'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useLive } from './App'
-import { aiResetText, countAiUse, saveBeans, watchAiUsage } from './firebase'
-import { type Bean, type ImportResult as Parsed, alignImport, mergeImport, parseImport, parseSnapshot } from './model'
+import { aiResetText, countAiUse, saveBeans, saveEquipment, watchAiUsage, watchEquipment } from './firebase'
+import {
+  type Bean, DRIPPERS, type Equipment, GRINDERS, type ImportResult as Parsed, MAX_DRIPPERS, alignImport, mergeImport, parseImport, parseSnapshot,
+} from './model'
 
 export interface ImportResult { text: string; href?: string }
 
 // 무료 하루 한도(팀 공용). 실제로 답하는 건 거의 3.5 Flash-Lite(500회) — Flash 둘(각 20회)은 혼잡으로 자주 실패해 빼고 셈.
 // 앱이 센 횟수라 실패한 시도(Google은 셈)는 빠짐 → 실제 남은 양보다 조금 많게 보일 수 있음
 const AI_DAILY = 500
-// 진행률 기준 — 실측 답변 길이 6,100~8,000자
+// 진행률 기준 — 실측 답변 길이 6,100~8,000자(드리퍼 3개 = 레시피 6개). 드리퍼 수에 비례
 const AI_CHARS = 7500
+const expectedChars = (input: AiInput) => (AI_CHARS * input.equipment.drippers.length) / 3
 
 /** AI 작업은 가져오기 창 밖(모듈)에 둬서 창을 닫아도 계속되고, 오른쪽 아래 AiPill로 보임 */
-interface AiInput { url: string; note: string; photos: File[] }
+interface AiInput { url: string; note: string; photos: File[]; equipment: Equipment }
 interface AiJob {
   started: number; input: AiInput; chars: number
   draft?: { imp: Parsed; model: string; pageRead: boolean | null }; error?: string
@@ -36,7 +39,8 @@ function startJob(input: AiInput) {
   import('./ai')
     // 글자가 올 때마다(초당 수십 번)가 아니라 1%가 바뀔 때만 알림
     .then(({ generateRecipe }) => generateRecipe(input, (chars) => {
-      if (Math.floor(chars / (AI_CHARS / 100)) !== Math.floor((ai.job?.chars ?? 0) / (AI_CHARS / 100))) put({ chars })
+      const step = expectedChars(input) / 100
+      if (Math.floor(chars / step) !== Math.floor((ai.job?.chars ?? 0) / step)) put({ chars })
     }))
     .then((g) => {
       put({ draft: { imp: parseImport(g.text), model: g.model, pageRead: g.pageRead } })
@@ -58,7 +62,7 @@ function useSeconds(since?: number) {
 /** 첫 글자 전엔 조사·설계 중(흐르는 막대 — 페이지 읽기와 생각. Flash가 답하면 3분 넘게 걸리기도 함), 이후엔 받은 글자 수로 % */
 function Progress({ job }: { job: AiJob }) {
   const sec = useSeconds(job.started)
-  const pct = Math.min(99, Math.round((job.chars / AI_CHARS) * 100))
+  const pct = Math.min(99, Math.round((job.chars / expectedChars(job.input)) * 100))
   return (
     <span className="progress">
       <span className="small">{job.chars ? `레시피 쓰는 중 ${pct}%` : '원두 조사·설계 중'} · {sec}초</span>
@@ -132,7 +136,7 @@ export function ImportDialog({ user, beans, onClose, onDone }: {
           ))}
         </div>
 
-        {tab === 'ai' && <AiTab busy={busy} save={save} />}
+        {tab === 'ai' && <AiTab uid={user.uid} busy={busy} save={save} />}
         {tab === 'json' && (
           <>
             <p className="muted small">ChatGPT 답변 맨 끝의 📦 JSON 블록을 통째로 붙여넣으세요(코드블록 표시가 섞여도 됩니다). 이미 있는 이름의 원두는 정보와 ★ 기준 레시피가 새것으로 바뀝니다. 처음이면 <a href="#/guide" onClick={() => ref.current?.close()}>가이드</a>부터.</p>
@@ -157,9 +161,10 @@ export function ImportDialog({ user, beans, onClose, onDone }: {
 }
 
 /** 판매 페이지 링크·사진 → Gemini가 조사·설계 → 미리 보고 저장 */
-function AiTab({ busy, save }: { busy: boolean; save: (imp: Parsed) => void }) {
+function AiTab({ uid, busy, save }: { uid: string; busy: boolean; save: (imp: Parsed) => void }) {
   const job = useAi((s) => s.job)
   const [used] = useLive<number>(watchAiUsage, [])
+  const [equipment] = useLive<Equipment>(watchEquipment(uid), [uid])
   const [url, setUrl] = useState(job?.input.url ?? '')
   const [note, setNote] = useState(job?.input.note ?? '')
   const [photos, setPhotos] = useState<File[]>(job?.input.photos ?? [])
@@ -218,7 +223,7 @@ function AiTab({ busy, save }: { busy: boolean; save: (imp: Parsed) => void }) {
 
   return (
     <>
-      <p className="muted small">판매 페이지 링크나 원두 봉투·상세페이지 사진을 넣으면 AI가 원두를 조사해 ICED·HOT 레시피 6개를 만듭니다. <b>둘 다 넣으면 가장 정확합니다.</b></p>
+      <p className="muted small">판매 페이지 링크나 원두 봉투·상세페이지 사진을 넣으면 AI가 원두를 조사해 <b>내 장비</b>의 드리퍼마다 ICED·HOT 레시피를 만듭니다. <b>둘 다 넣으면 가장 정확합니다.</b></p>
       <input type="url" inputMode="url" placeholder="판매 페이지 링크 (https://…)" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="판매 페이지 링크" />
       {/* 붙여넣기 칸: 내용은 항상 비워 둠(글자 입력 막음). 휴대폰에서 길게 눌러 '붙여넣기' 메뉴를 띄우는 용도 */}
       <div className="dropzone" contentEditable suppressContentEditableWarning inputMode="none" role="textbox" aria-label="사진 붙여넣기"
@@ -239,7 +244,8 @@ function AiTab({ busy, save }: { busy: boolean; save: (imp: Parsed) => void }) {
         </label>
       </div>
       <input placeholder="요청 (선택) — 예: 아이스만" value={note} onChange={(e) => setNote(e.target.value)} aria-label="원두 이름·요청" />
-      <button className="primary" disabled={(!url.trim() && !photos.length) || left === 0} onClick={() => startJob({ url, note, photos })}>레시피 만들기</button>
+      {equipment && <EquipmentPicker value={equipment} onChange={(e) => { saveEquipment(uid, e).catch(() => {}) }} />}
+      <button className="primary" disabled={(!url.trim() && !photos.length) || left === 0 || !equipment} onClick={() => equipment && startJob({ url, note, photos, equipment })}>레시피 만들기</button>
       {left !== undefined && (
         <p className="muted small">
           {left === 0 ? <><b>오늘 횟수를 다 썼습니다.</b> {aiResetText()}에 다시 채워집니다. 그동안은 <a href="#/guide">가이드</a>의 ChatGPT 방법으로 만들어 주세요.</>
@@ -248,5 +254,33 @@ function AiTab({ busy, save }: { busy: boolean; save: (imp: Parsed) => void }) {
       )}
       {job?.error && <p className="error">실패했습니다: {job.error}</p>}
     </>
+  )
+}
+
+/** 내 장비 — 계정에 저장되어 다음에도 그대로. 드리퍼는 MAX_DRIPPERS개까지, 둘 다 하나 이상 */
+function EquipmentPicker({ value, onChange }: { value: Equipment; onChange: (e: Equipment) => void }) {
+  const group = (key: keyof Equipment, all: string[], max = all.length) => (
+    <div className="checks">
+      {all.map((x) => {
+        const on = value[key].includes(x)
+        const off = on ? value[key].length === 1 : value[key].length >= max
+        return (
+          <label key={x} className={off ? 'muted' : ''}>
+            <input type="checkbox" checked={on} disabled={off}
+              onChange={() => onChange({ ...value, [key]: all.filter((y) => (y === x ? !on : value[key].includes(y))) })} />
+            {x}
+          </label>
+        )
+      })}
+    </div>
+  )
+  return (
+    <details className="equip">
+      <summary>내 장비 <span className="muted">· {value.drippers.join(', ')} / 그라인더 {value.grinders.length}대</span></summary>
+      <p className="small muted">드리퍼 (최대 {MAX_DRIPPERS}개 — 드리퍼마다 ICED·HOT 1개씩)</p>
+      {group('drippers', DRIPPERS, MAX_DRIPPERS)}
+      <p className="small muted">그라인더 (레시피에 고른 것만 적힘)</p>
+      {group('grinders', GRINDERS)}
+    </details>
   )
 }
