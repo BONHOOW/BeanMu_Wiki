@@ -60,6 +60,8 @@ enum AIRecipe {
             } catch let e as HTTPFailure {
                 last = e
                 if e.status != 429 && e.status != 404 && e.status < 500 { break }
+            } catch let e as URLError where e.code != .cancelled {
+                last = e   // 연결 끊김·시간 초과도 다음 모델로 (웹에서 3.6 Flash가 'Failed to fetch'로 끊긴 적 있음)
             }
         }
         throw Failure(message: explain(last))
@@ -103,6 +105,7 @@ enum AIRecipe {
     }
 
     private static func explain(_ e: Error) -> String {
+        if e is URLError { return "AI 서버와 연결이 끊겼습니다. 잠시 뒤 다시 시도하거나, ChatGPT로 만들어 가져오기 해 주세요." }
         guard let e = e as? HTTPFailure else { return e.localizedDescription }
         switch e.status {
         // 분당 한도(Flash-Lite 15회)일 수도, 하루 한도일 수도 있음 — Google이 구분해 주지 않음

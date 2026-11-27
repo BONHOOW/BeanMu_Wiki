@@ -48,7 +48,9 @@ async function ask(system: string, parts: Part[], withUrl: boolean, onChars?: (n
     } catch (e) {
       last = e
       const status = e instanceof AIError ? e.customErrorData?.status : undefined
-      if (status !== 429 && status !== 404 && (status ?? 0) < 500) break
+      // 상태 코드 없는 실패(연결 끊김·시간 초과 — 브라우저엔 'Failed to fetch'만 보임, 2026-11-27 3.6 Flash에서 실제 발생)도 다음 모델로.
+      // 멈추는 건 요청 자체가 틀린 4xx(400·401·403)뿐
+      if (status !== undefined && status !== 429 && status !== 404 && status < 500) break
     }
   }
   throw new Error(explain(last))
@@ -60,6 +62,7 @@ function explain(e: unknown): string {
     // 분당 한도(Flash-Lite 15회)일 수도, 하루 한도일 수도 있음 — Google이 구분해 주지 않음
     if (e.customErrorData?.status === 429) return `무료 사용 한도에 걸렸습니다. 1분 뒤 다시 해 보고, 그래도 안 되면 오늘 한도를 다 쓴 것이라 ${aiResetText()}에 다시 채워집니다. 급하면 가이드의 ChatGPT 방법으로 만들어 주세요.`
     if (e.customErrorData?.status === 401) return 'AI 보안 설정(App Check)에 막혔습니다. 관리자에게 알려 주세요.'
+    if (e.customErrorData?.status === undefined && e.message.includes('Error fetching from')) return 'AI 서버와 연결이 끊겼습니다. 잠시 뒤 다시 시도하거나, 가이드의 ChatGPT 방법으로 만들어 주세요.'
     if ((e.customErrorData?.status ?? 0) >= 500) return 'AI 서버가 지금 붐빕니다. 잠시 뒤 다시 시도하거나, 가이드의 ChatGPT 방법으로 만들어 주세요.'
   }
   return String((e as Error)?.message ?? e)
