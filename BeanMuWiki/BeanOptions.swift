@@ -228,10 +228,10 @@ enum BeanOptions {
     static let roastLevels: [BeanOptionGroup] = [
         BeanOptionGroup(name: "로스팅 포인트", hex: "#7F5A38", options: [
             BeanOption(name: "라이트", english: "Light · Light Roast · 약배전 · 라이트 로스트 · 시나몬 · Cinnamon · Agtron 75+", emoji: "", hex: "#C9A277"),
-            BeanOption(name: "라이트 미디엄", english: "Light Medium · 뉴잉글랜드 · New England · Agtron 65–75", emoji: "", hex: "#B38A5C"),
-            BeanOption(name: "미디엄 라이트", english: "Medium Light · 중약배전 · 시티 초입 · Agtron 60–65", emoji: "", hex: "#9C7247"),
-            BeanOption(name: "미디엄", english: "Medium · Medium Roast · 중배전 · 미디엄 로스트 · 시티 · City · Agtron 55–60", emoji: "", hex: "#7F5A38"),
-            BeanOption(name: "미디엄 다크", english: "Medium Dark · 중강배전 · 풀시티 · Full City · Agtron 45–55", emoji: "", hex: "#62432A"),
+            BeanOption(name: "라이트 미디엄", english: "Light Medium · 라이트 미디움 · 뉴잉글랜드 · New England · Agtron 65–75", emoji: "", hex: "#B38A5C"),
+            BeanOption(name: "미디엄 라이트", english: "Medium Light · 미디움 라이트 · 중약배전 · 시티 초입 · Agtron 60–65", emoji: "", hex: "#9C7247"),
+            BeanOption(name: "미디엄", english: "Medium · Medium Roast · 미디움 · 미디움 로스팅 · 중배전 · 미디엄 로스트 · 시티 · City · Agtron 55–60", emoji: "", hex: "#7F5A38"),
+            BeanOption(name: "미디엄 다크", english: "Medium Dark · 미디움 다크 · 중강배전 · 풀시티 · Full City · Agtron 45–55", emoji: "", hex: "#62432A"),
             BeanOption(name: "다크", english: "Dark · Dark Roast · 강배전 · 다크 로스트 · 프렌치 · French · 비엔나 · Vienna · Agtron 35–45", emoji: "", hex: "#452D1C"),
             BeanOption(name: "베리 다크", english: "Very Dark · 이탈리안 · Italian · Agtron 35 이하", emoji: "", hex: "#2A1A10"),
         ]),

@@ -62,6 +62,10 @@ export const ROAST_LEVELS: [string, string][] = [
 const uuid = () => crypto.randomUUID().toUpperCase()
 const now = () => new Date().toISOString()
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
+// AI가 자주 내는 표기 정리(2026-11-27 평가): 모르는 값을 '확인되지 않음'으로, 판매 페이지 상품명 머리표([잔량 54kg]·[신규입고])까지 이름에
+const known = (v: unknown) => (str(v).trim() === '확인되지 않음' ? '' : str(v))
+/** 상품명 앞 머리표를 뺀 이름. 머리표뿐이면 그대로 */
+const stripTags = (name: string) => name.replace(/^(\s*\[[^\]]*\])+\s*/, '') || name
 const num = (v: unknown) => (typeof v === 'number' && isFinite(v) ? v : null)
 
 /** 대소문자·공백·하이픈 무시 비교 키 (Swift matchKey) */
@@ -109,10 +113,11 @@ export function parseImport(text: string): ImportResult {
   if (!b || !str(b.name)) throw new Error('bean.name이 비어 있습니다')
   const seen = new Set<string>()
   const bean = {
-    name: str(b.name), roaster: str(b.roaster), country: str(b.country), region: str(b.region), farm: str(b.farm),
-    altitude: str(b.altitude), variety: str(b.variety), process: str(b.process), roastLevel: str(b.roastLevel),
+    name: stripTags(str(b.name)), roaster: known(b.roaster), country: known(b.country), region: known(b.region), farm: known(b.farm),
+    altitude: known(b.altitude), variety: known(b.variety), process: known(b.process), roastLevel: known(b.roastLevel).replace(/미디움/g, '미디엄'),
     url: str(b.url), memo: str(b.memo), isBlend: b.blend === true,
-    cupNotes: (Array.isArray(b.cupNotes) ? b.cupNotes : []).map(str).filter((n: string) => n && !seen.has(n) && seen.add(n)),
+    // 프롬프트 규칙은 5개 이내(로스터 원문은 memo에 남음)
+    cupNotes: (Array.isArray(b.cupNotes) ? b.cupNotes : []).map(str).filter((n: string) => n && !seen.has(n) && seen.add(n)).slice(0, 5),
   }
   const brews: Brew[] = (Array.isArray(root.brews) ? root.brews : []).map((d: any): Brew => {
     const rawMethod = str(d.method)
@@ -144,7 +149,7 @@ export function parseImport(text: string): ImportResult {
   return { bean, brews }
 }
 
-const loose = (s: string) => s.replace(/\s+/g, '').toLowerCase()
+const loose = (s: string) => stripTags(s).replace(/\s+/g, '').toLowerCase()   // 머리표 붙은 채 저장된 원두도 같은 원두로
 
 /** 띄어쓰기·대소문자만 다른 원두 이름·로스터리는 기존 표기로 맞춘다(같은 원두 중복·로스터리 분류 갈림 방지) */
 export function alignImport(beans: Bean[], imp: ImportResult): [Bean | undefined, ImportResult] {

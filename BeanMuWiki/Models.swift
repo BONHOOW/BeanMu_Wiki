@@ -319,11 +319,21 @@ struct BeanImport: Decodable {
         guard let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"), start < end else {
             throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "JSON 객체가 없습니다"))
         }
-        let result = try JSONDecoder().decode(BeanImport.self, from: Data(text[start...end].utf8))
+        var result = try JSONDecoder().decode(BeanImport.self, from: Data(text[start...end].utf8))
+        // AI가 자주 내는 표기 정리(2026-11-27 평가, 웹 parseImport와 같음): 상품명 머리표, '확인되지 않음'. 미디움은 BeanOptions 별칭
+        result.bean.name = stripTags(result.bean.name)
+        for key in [\BeanDTO.roaster, \.country, \.region, \.farm, \.altitude, \.variety, \.process, \.roastLevel]
+        where result.bean[keyPath: key]?.trimmingCharacters(in: .whitespaces) == "확인되지 않음" { result.bean[keyPath: key] = "" }
         guard !result.bean.name.isEmpty else {
             throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "bean.name이 비어 있습니다"))
         }
         return result
+    }
+
+    /// 상품명 앞 머리표([잔량 54kg]·[신규입고])를 뺀 이름. 머리표뿐이면 그대로
+    static func stripTags(_ name: String) -> String {
+        let s = name.replacingOccurrences(of: #"^(\s*\[[^\]]*\])+\s*"#, with: "", options: .regularExpression)
+        return s.isEmpty ? name : s
     }
 
     /// 같은 이름의 원두가 있으면 기록만 추가(모드 B), 없으면 새 원두 생성(모드 A). 반환: 대상 원두
@@ -332,7 +342,7 @@ struct BeanImport: Decodable {
     /// 아직 마셔 보지 않은(평점 0) 레시피는 지운다. 평점을 준 기록은 남기고 ★만 옮긴다. 붙여넣기(모드 B 보정 기록)는 그대로 쌓는다.
     @discardableResult
     func apply(to context: ModelContext, existing: [Bean], regenerate: Bool = false) -> Bean {
-        let loose = { (s: String) in s.filter { !$0.isWhitespace }.lowercased() }
+        let loose = { (s: String) in Self.stripTags(s).filter { !$0.isWhitespace }.lowercased() }   // 머리표 붙은 채 저장된 원두도 같은 원두로
         let found = existing.first { loose($0.name) == loose(bean.name) }
         let roaster = existing.first { !$0.roaster.isEmpty && loose($0.roaster) == loose(bean.roaster ?? "") }?.roaster
         let target = found ?? makeBean(in: context, roaster: roaster)
@@ -389,7 +399,7 @@ struct BeanImport: Decodable {
         if bean.blend == true { b.isBlend = true }
         var seen = Set<String>()
         let notes = (bean.cupNotes ?? []).map { FlavorWheel.canonicalName($0) ?? $0 }.filter { seen.insert($0).inserted }
-        if !notes.isEmpty { b.cupNotes = notes }
+        if !notes.isEmpty { b.cupNotes = Array(notes.prefix(5)) }   // 프롬프트 규칙 5개 이내(원문은 memo)
         b.updatedAt = .now
     }
 

@@ -65,9 +65,9 @@ struct AIRecipeSheet: View {
                 AIProgress(started: started, chars: chars)
             } footer: {
                 #if os(iOS)
-                Text("보통 1분 안팎, AI가 붐비면 3~4분 걸립니다. **창을 닫고 다른 원두를 봐도 계속 만들고**, 아래에 진행 상황이 보입니다. 다른 앱으로 가거나 화면을 잠그면 끊기니 빈무위키 안에 있어 주세요.")
+                Text("보통 30초 안팎, AI가 붐비면 몇 분 걸립니다. **창을 닫고 다른 원두를 봐도 계속 만들고**, 아래에 진행 상황이 보입니다. 다른 앱으로 가거나 화면을 잠그면 끊기니 빈무위키 안에 있어 주세요.")
                 #else
-                Text("보통 1분 안팎, AI가 붐비면 3~4분 걸립니다. **창을 닫고 다른 원두를 봐도 계속 만들고**, 오른쪽 아래에 진행 상황이 보입니다. 앱만 종료하지 마세요.")
+                Text("보통 30초 안팎, AI가 붐비면 몇 분 걸립니다. **창을 닫고 다른 원두를 봐도 계속 만들고**, 오른쪽 아래에 진행 상황이 보입니다. 앱만 종료하지 마세요.")
                 #endif
             }
         default: form
@@ -151,6 +151,9 @@ struct AIRecipeSheet: View {
             VStack(alignment: .leading, spacing: Theme.s8) {
                 if pageRead == false {
                     Text("판매 페이지를 읽지 못해 사진·이름으로만 조사했습니다. 정보가 틀리면 상세페이지 캡처를 올려 다시 만들어 주세요.").foregroundStyle(.red)
+                } else if (b.country ?? "").isEmpty || b.country?.contains("(추정)") == true || b.memo?.contains("페이지 글에 원두 정보가 없어") == true {
+                    // 링크만 넣은 이미지 전용 페이지(2026-11-27 평가): Flash-Lite는 산지·노트를 지어내고 ai-rules의 표시도 거의 안 남김 → 산지가 비었거나 (추정)이면 경고
+                    Text("산지를 판매 페이지·사진에서 찾지 못해 원두 이름으로 추정했습니다. 산지·컵노트·배전도가 틀릴 수 있으니 상세페이지 캡처나 봉투 사진을 함께 넣어 다시 만들어 주세요.").foregroundStyle(.red)
                 }
                 Text("원두 이름·로스터리·배전도가 맞는지 확인하고 저장하세요. 같은 이름 원두가 있으면 정보를 새로 고치고, 아직 마셔 보지 않은(평점 없는) ★ 레시피는 새 레시피로 바뀝니다.")
             }

@@ -31,6 +31,13 @@ describe('parseImport', () => {
     expect(r.brews[1]).toMatchObject({ method: 'V60 NEO', isIced: false, iceGrams: null })
   })
 
+  it('cleans AI habits: name tags, unknown markers, 미디움, more than 5 notes', () => {
+    const r = parseImport(JSON.stringify({ bean: { name: '[잔량 54kg] 예가체프 할로 베리티', country: '확인되지 않음', roastLevel: '미디움 라이트',
+      cupNotes: ['a', 'b', 'c', 'd', 'e', 'f'] }, brews: [] }))
+    expect(r.bean).toMatchObject({ name: '예가체프 할로 베리티', country: '', roastLevel: '미디엄 라이트', cupNotes: ['a', 'b', 'c', 'd', 'e'] })
+    expect(parseImport('{"bean":{"name":"[드립백]"}}').bean.name).toBe('[드립백]')   // 머리표뿐이면 그대로
+  })
+
   it('rejects missing name', () => {
     expect(() => parseImport('{"bean":{}}')).toThrow()
     expect(() => parseImport('nothing')).toThrow()
@@ -58,6 +65,8 @@ describe('alignImport', () => {
     expect(existing?.id).toBe(owned.id)
     expect(aligned.bean.name).toBe('게이샤 벤치 마지')
     expect(aligned.bean.roaster).toBe('니토 로스터스')
+    const tagged = { ...owned, id: 'tagged', name: '[신규입고] 케냐 미샤디' }   // 머리표 붙은 채 저장된 원두
+    expect(alignImport([tagged], { ...imp, bean: { ...imp.bean, name: '케냐 미샤디' } })[0]?.id).toBe('tagged')
     const [none, fresh] = alignImport([owned], { ...imp, bean: { ...imp.bean, name: '새 원두', roaster: 'NEW Roasters' } })
     expect(none).toBeUndefined()
     expect(fresh.bean.roaster).toBe('NEW Roasters')
@@ -118,6 +127,17 @@ describe('prompt example follows the prompt rules', () => {
         expect(secondsFrom(r.time)).toBeGreaterThanOrEqual(180)
       }
     }
+  })
+})
+
+describe('prompt example timing and grinder tips', () => {
+  const imp = parseImport(example)
+  it('keeps HOT P4 within 3:00~3:30 and names all five grinders in tips', () => {
+    for (const r of imp.brews.filter((b) => !b.isIced && /구조\s*P4/.test(b.notes))) {
+      expect(secondsFrom(r.time)).toBeGreaterThanOrEqual(180); expect(secondsFrom(r.time)).toBeLessThanOrEqual(210)
+    }
+    expect(imp.bean.memo).toMatch(/떫으면[^\n]*매버릭/)
+    expect(imp.bean.memo).not.toMatch(/네 그라인더/)
   })
 })
 

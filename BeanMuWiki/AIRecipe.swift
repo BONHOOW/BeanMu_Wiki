@@ -14,8 +14,9 @@ enum AIRecipe {
     static let site = URL(string: "https://beanmuwiki-bf8c7.web.app")!
     /// 웹 ImportPage AI_DAILY와 같은 값(팀 공용, 3.5 Flash-Lite 무료 하루 한도)
     static let daily = 500
-    /// 무료 한도는 모델마다 따로라 앞 모델이 한도(429)·없음(404)·혼잡(5xx)이면 다음 모델로
-    static let models = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"]
+    /// 무료 한도는 모델마다 따로라 앞 모델이 한도(429)·없음(404)·혼잡(5xx)이면 다음 모델로.
+    /// Flash-Lite 먼저(웹 ai.ts와 같음, 2026-11-27 평가: Flash와 결과 차이는 작고 Flash-Lite는 15초 안팎, Flash는 1~4분·혼잡 실패 잦음)
+    static let models = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.6-flash"]
     /// 진행률 기준 글자 수(레시피 6개 JSON 실측 ~7,500자)
     static let expectedChars = 7500
 

@@ -203,6 +203,8 @@ function AiTab({ uid, busy, save }: { uid: string; busy: boolean; save: (imp: Pa
           <span className="muted small block">레시피 {imp.brews.length}개 · {model}</span>
         </div>
         {pageRead === false && <p className="banner error small">판매 페이지를 읽지 못해 사진·이름으로만 조사했습니다. 정보가 틀리면 상세페이지 캡처를 올려 다시 만들어 주세요.</p>}
+        {/* 링크만 넣은 이미지 전용 페이지(2026-11-27 평가): Flash-Lite는 산지·노트를 지어내고 ai-rules의 표시도 거의 안 남김 → 산지가 비었거나 (추정)이면 경고 */}
+        {pageRead !== false && (!b.country || b.country.includes('(추정)') || b.memo.includes('페이지 글에 원두 정보가 없어')) && <p className="banner error small">산지를 판매 페이지·사진에서 찾지 못해 원두 이름으로 추정했습니다. 산지·컵노트·배전도가 틀릴 수 있으니 상세페이지 캡처나 봉투 사진을 함께 넣어 다시 만들어 주세요.</p>}
         <p className="muted small">원두 이름·로스터리·배전도가 맞는지 확인하고 저장하세요. 저장하면 원두 화면에서 레시피를 볼 수 있습니다.</p>
         <div className="inline">
           <button className="primary" disabled={busy} onClick={() => save(imp)}>{busy ? '저장하는 중…' : '저장'}</button>
@@ -216,7 +218,7 @@ function AiTab({ uid, busy, save }: { uid: string; busy: boolean; save: (imp: Pa
     return (
       <>
         <div className="card"><Progress job={job} /></div>
-        <p className="muted small">보통 1분 안팎, AI가 붐비면 3~4분 걸립니다. <b>창을 닫고 다른 레시피를 봐도 계속 만들고</b>, 오른쪽 아래에 진행 상황이 보입니다. 브라우저 탭만 닫지 마세요.</p>
+        <p className="muted small">보통 30초 안팎, AI가 붐비면 몇 분 걸립니다. <b>창을 닫고 다른 레시피를 봐도 계속 만들고</b>, 오른쪽 아래에 진행 상황이 보입니다. 브라우저 탭만 닫지 마세요.</p>
       </>
     )
   }

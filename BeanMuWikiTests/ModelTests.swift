@@ -112,6 +112,16 @@ struct ModelTests {
         #expect(try context.fetch(FetchDescriptor<Tombstone>()).count == 1)   // 지운 것은 다른 기기에도 전파
     }
 
+    /// AI가 자주 내는 표기(상품명 머리표·'확인되지 않음'·미디움·노트 6개)를 정리하고, 머리표 붙은 채 저장된 원두와도 합쳐지는지 (웹과 같음)
+    @Test func importCleansAIHabits() throws {
+        let container = try makeContainer(); let context = container.mainContext
+        let bean = try BeanImport.parse(#"{"bean": {"name": "[잔량 54kg] 할로 베리티", "country": "확인되지 않음", "roastLevel": "미디움 라이트", "cupNotes": ["꽃향", "레몬", "유자", "라벤더", "복숭아", "청포도"]}}"#).apply(to: context, existing: [])
+        #expect(bean.name == "할로 베리티" && bean.country == "" && bean.roastLevel == "미디엄 라이트" && bean.cupNotes.count == 5)
+        #expect(try BeanImport.parse(#"{"bean": {"name": "[드립백]"}}"#).bean.name == "[드립백]")   // 머리표뿐이면 그대로
+        let tagged = Bean(name: "[신규입고] 케냐 미샤디"); context.insert(tagged)
+        #expect(try BeanImport.parse(#"{"bean": {"name": "케냐 미샤디"}}"#).apply(to: context, existing: [tagged]) === tagged)
+    }
+
     /// ChatGPT 프로젝트에 올리는 예시 JSON이 실제 가져오기를 통과하는지 (예시를 바꿀 때마다 깨지지 않게)
     @Test func importExampleFileImports() throws {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "docs/import-example.json")

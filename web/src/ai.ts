@@ -10,7 +10,9 @@ import type { Equipment } from './model'
 // 무료 한도는 모델마다 따로라, 앞 모델이 한도(429)·혼잡(5xx)이면 다음 모델로.
 // 하루 한도(팀 공용, 미국 서부 자정 초기화, 2026-11-27 Service Usage API 확인): 3.8 Flash 20 · 3.6 Flash 20 · 3.5 Flash-Lite 500
 // 분당: Flash 5 · Flash-Lite 15 → ImportPage AI_DAILY
-const MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite']
+// Flash-Lite 먼저(2026-11-27 평가): 점검표를 숫자로 고친 뒤 3.6 Flash와 결과 차이는 작고(미디엄 라이트 온도 +2°C, 미디엄 블렌드 P1 정도)
+// Flash-Lite는 15초 안팎, Flash는 1~4분에 혼잡 실패·하루 20회 소진이 잦음. Flash는 Flash-Lite가 붐빌 때 대신
+const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.6-flash']
 
 export interface Generated { text: string; model: string; pageRead: boolean | null }
 
