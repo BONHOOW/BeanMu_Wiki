@@ -163,7 +163,11 @@ function AiTab({ busy, save }: { busy: boolean; save: (imp: Parsed) => void }) {
   const [url, setUrl] = useState(job?.input.url ?? '')
   const [note, setNote] = useState(job?.input.note ?? '')
   const [photos, setPhotos] = useState<File[]>(job?.input.photos ?? [])
-  const addPhotos = (files: Iterable<File>) => setPhotos((p) => [...p, ...[...files].filter((f) => f.type.startsWith('image/'))].slice(0, 6))
+  // 목록을 먼저 꺼내 둠: 파일 선택 창은 고른 직후 칸을 비우는데(value=''), 그때 FileList도 비어 나중에 도는 setPhotos가 빈 목록을 읽었음
+  const addPhotos = (files: Iterable<File>) => {
+    const add = [...files].filter((f) => f.type.startsWith('image/'))
+    setPhotos((p) => [...p, ...add].slice(0, 6))
+  }
   const thumbs = useMemo(() => photos.map((f) => URL.createObjectURL(f)), [photos])
   useEffect(() => () => thumbs.forEach((u) => URL.revokeObjectURL(u)), [thumbs])
   const editing = !job || !!job.error
