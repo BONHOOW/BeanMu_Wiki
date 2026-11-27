@@ -89,6 +89,29 @@ struct ModelTests {
         #expect(bean.brews.contains { $0.variant == "여자친구용" && $0.doseGrams == 15 })
     }
 
+    /// 띄어쓰기·대소문자만 다른 이름·로스터리는 기존 표기로. 붙여넣기(모드 B)는 기록을 쌓고, AI 다시 만들기는 안 마셔 본 ★만 교체
+    @Test func importAlignsNamesAndRegenerateReplacesUntastedStars() throws {
+        let container = try makeContainer(); let context = container.mainContext
+        let first = try BeanImport.parse(#"{"bean": {"name": "할로 베리티", "roaster": "니토 로스터스", "memo": "옛 메모"}, "brews": [{"method": "V60", "iced": true, "doseGrams": 20, "waterGrams": 180, "isFavorite": true}, {"method": "V60", "doseGrams": 15, "waterGrams": 240, "isFavorite": true}]}"#).apply(to: context, existing: [])
+        first.brews.first { !$0.isIced }!.rating = 4   // HOT은 마셔 보고 평점을 줌
+
+        let other = try BeanImport.parse(#"{"bean": {"name": "다른 원두", "roaster": "니토로스터스"}}"#).apply(to: context, existing: [first])
+        #expect(other.roaster == "니토 로스터스")
+
+        let calibrated = try BeanImport.parse(#"{"bean": {"name": "할로베리티"}, "brews": [{"method": "V60", "iced": true, "doseGrams": 20, "waterGrams": 175, "isFavorite": true}]}"#).apply(to: context, existing: [first, other])
+        #expect(calibrated === first && first.brews.count == 3)   // 붙여넣기: 예전 ★는 기록으로 남는다
+
+        let json = #"{"bean": {"name": "할로 베리티 ", "memo": "새 메모"}, "brews": [{"method": "V60", "iced": true, "doseGrams": 20, "waterGrams": 170, "isFavorite": true}, {"method": "V60", "doseGrams": 15, "waterGrams": 250, "isFavorite": true}]}"#
+        let again = try BeanImport.parse(json).apply(to: context, existing: [first, other], regenerate: true)
+        try context.save()
+        #expect(again === first && first.name == "할로 베리티" && first.memo == "새 메모" && first.roaster == "니토 로스터스")
+        let iced = first.brews.filter(\.isIced), hot = first.brews.filter { !$0.isIced }
+        #expect(iced.map(\.waterGrams) .sorted { ($0 ?? 0) < ($1 ?? 0) } == [170, 180])   // 안 마셔 본 ★(175)는 지워지고, 이미 ★가 아니던 180 기록은 남음
+        #expect(iced.filter(\.isFavorite).map(\.waterGrams) == [170])
+        #expect(hot.count == 2 && hot.filter(\.isFavorite).map(\.waterGrams) == [250])   // 평점 준 HOT은 기록으로 남음
+        #expect(try context.fetch(FetchDescriptor<Tombstone>()).count == 1)   // 지운 것은 다른 기기에도 전파
+    }
+
     /// ChatGPT 프로젝트에 올리는 예시 JSON이 실제 가져오기를 통과하는지 (예시를 바꿀 때마다 깨지지 않게)
     @Test func importExampleFileImports() throws {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "docs/import-example.json")

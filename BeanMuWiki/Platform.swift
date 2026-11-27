@@ -24,6 +24,15 @@ var pasteboardString: String? {
     #endif
 }
 
+/// 클립보드의 사진들 (AI로 만들기). iOS는 붙여넣기 허용 알림이 뜰 수 있다
+var pasteboardImages: [Data] {
+    #if os(iOS)
+    (UIPasteboard.general.images ?? []).compactMap { $0.jpegData(compressionQuality: 0.9) }
+    #else
+    (NSPasteboard.general.readObjects(forClasses: [NSImage.self]) as? [NSImage] ?? []).compactMap(\.tiffRepresentation)
+    #endif
+}
+
 #if os(macOS)
 private var awakeActivity: NSObjectProtocol?
 #endif

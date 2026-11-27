@@ -38,13 +38,15 @@ struct BeanMuWikiApp: App {
     private var mainWindow: some Scene {
         WindowGroup {
             #if os(macOS)
-            MacRootView().rootStyle()
+            MacRootView().rootStyle().aiRecipeHost()
             #else
             TabView(selection: $tab) {
                 Tab("원두", systemImage: "cup.and.saucer", value: "beans") { BeanListView() }
                 Tab("레시피", systemImage: "timer", value: "recipes") { RecipesView() }
             }
             .rootStyle()
+            .aiRecipeHost()
+            .onChange(of: AIJob.shared.saved) { _, bean in if bean != nil { tab = "beans" } }
             #endif
         }
         .modelContainer(container)

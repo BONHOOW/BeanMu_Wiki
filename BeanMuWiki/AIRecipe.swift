@@ -1,0 +1,276 @@
+import Foundation
+import ImageIO
+import Observation
+import SwiftData
+#if os(iOS)
+import UIKit
+#endif
+
+/// AI로 레시피 만들기 — 웹(web/src/ai.ts)과 같은 요청을 Firebase AI Logic REST로 보낸다(SDK 없음, Gemini 무료 등급).
+/// 키·지침은 앱에 넣지 않고 배포된 웹에서 받는다: /__/firebase/init.json(웹 공개 설정), /ai/prompt.md(웹과 같은 지침).
+/// 하루 횟수는 웹과 같은 Firestore usage/{미국 서부 날짜} 문서 — 앱의 Google 로그인으로 Firebase에 로그인해 읽고 1씩 올린다
+/// (Firebase 콘솔 › Authentication › Google › 외부 프로젝트 클라이언트 ID 허용 목록에 GoogleConfig.clientID가 있어야 함).
+enum AIRecipe {
+    static let site = URL(string: "https://beanmuwiki-bf8c7.web.app")!
+    /// 웹 ImportPage AI_DAILY와 같은 값(팀 공용, 3.5 Flash-Lite 무료 하루 한도)
+    static let daily = 500
+    /// 무료 한도는 모델마다 따로라 앞 모델이 한도(429)·없음(404)·혼잡(5xx)이면 다음 모델로
+    static let models = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"]
+    /// 진행률 기준 글자 수(레시피 6개 JSON 실측 ~7,500자)
+    static let expectedChars = 7500
+
+    struct Generated { let text: String; let model: String; let pageRead: Bool? }
+    struct Failure: LocalizedError { let message: String; var errorDescription: String? { message } }
+    private struct HTTPFailure: Error { let status: Int; let body: String }
+    private struct Config: Decodable { let apiKey: String; let projectId: String }
+
+    private static var config: Config?
+    private static var firebase: (token: String, expires: Date)?
+
+    private static func loadConfig() async throws -> Config {
+        if let config { return config }
+        let c = try JSONDecoder().decode(Config.self, from: try await get(site.appending(path: "__/firebase/init.json")))
+        config = c
+        return c
+    }
+
+    // MARK: 생성
+
+    static func generate(url: String, note: String, photos: [Data], onChars: @escaping @MainActor (Int) -> Void) async throws -> Generated {
+        let cfg = try await loadConfig()
+        let system = String(decoding: try await get(site.appending(path: "ai/prompt.md")), as: UTF8.self)
+        let url = url.trimmingCharacters(in: .whitespacesAndNewlines), note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        let images = photos.compactMap(jpeg)
+        let text = [url.isEmpty ? nil : "판매 페이지: \(url)", note.isEmpty ? nil : "요청·메모: \(note)", images.isEmpty ? nil : "사진 \(images.count)장 첨부"]
+            .compactMap { $0 }.joined(separator: "\n")
+        var parts: [[String: Any]] = [["text": text.isEmpty ? "사진의 원두" : text]]
+        parts += images.map { ["inlineData": ["mimeType": "image/jpeg", "data": $0.base64EncodedString()]] }
+        var body: [String: Any] = ["systemInstruction": ["parts": [["text": system]]], "contents": [["role": "user", "parts": parts]]]
+        if !url.isEmpty { body["tools"] = [["urlContext": [String: Any]()]] }
+        let payload = try JSONSerialization.data(withJSONObject: body)
+
+        var last: Error = Failure(message: "AI 응답이 없습니다")
+        for model in models {
+            do {
+                let g = try await stream(model: model, payload: payload, cfg: cfg, withURL: !url.isEmpty, onChars: onChars)
+                // 근거 없이 지어낸 결과는 보여 주지 않음(실측: 페이지를 못 읽으면 프롬프트 예시 원두를 베껴 냄)
+                if g.pageRead == false && images.isEmpty { throw Failure(message: "판매 페이지를 읽지 못했습니다. 봉투나 상세페이지 사진을 함께 올려 주세요.") }
+                if !g.text.contains("{") { throw Failure(message: "링크·사진에서 원두를 확인하지 못했습니다. 상세페이지 캡처나 봉투 사진을 올려 주세요.") }
+                return g
+            } catch let e as HTTPFailure {
+                last = e
+                if e.status != 429 && e.status != 404 && e.status < 500 { break }
+            }
+        }
+        throw Failure(message: explain(last))
+    }
+
+    /// 스트리밍(SSE)으로 받아 글자 수를 진행률로 알린다
+    private static func stream(model: String, payload: Data, cfg: Config, withURL: Bool, onChars: @escaping @MainActor (Int) -> Void) async throws -> Generated {
+        struct Chunk: Decodable {
+            struct Part: Decodable { var text: String?; var thought: Bool? }
+            struct Content: Decodable { var parts: [Part]? }
+            struct Meta: Decodable { struct Item: Decodable { var urlRetrievalStatus: String? }; var urlMetadata: [Item]? }
+            struct Candidate: Decodable { var content: Content?; var urlContextMetadata: Meta? }
+            struct APIError: Decodable { var code: Int?; var message: String? }
+            var candidates: [Candidate]?
+            var error: APIError?
+        }
+        var req = URLRequest(url: URL(string: "https://firebasevertexai.googleapis.com/v1beta/projects/\(cfg.projectId)/models/\(model):streamGenerateContent?alt=sse")!)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 300
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue(cfg.apiKey, forHTTPHeaderField: "x-goog-api-key")
+        req.httpBody = payload
+        await onChars(0)
+        let (bytes, response) = try await URLSession.shared.bytes(for: req)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status != 200 {
+            var data = Data()
+            for try await b in bytes { data.append(b) }
+            throw HTTPFailure(status: status, body: String(decoding: data.prefix(300), as: UTF8.self))
+        }
+        var text = "", read = false
+        for try await line in bytes.lines where line.hasPrefix("data:") {
+            let chunk = try JSONDecoder().decode(Chunk.self, from: Data(line.dropFirst(5).utf8))
+            if let e = chunk.error { throw HTTPFailure(status: e.code ?? 500, body: e.message ?? "") }
+            let c = chunk.candidates?.first
+            text += (c?.content?.parts ?? []).filter { $0.thought != true }.compactMap(\.text).joined()
+            if c?.urlContextMetadata?.urlMetadata?.contains(where: { $0.urlRetrievalStatus == "URL_RETRIEVAL_STATUS_SUCCESS" }) == true { read = true }
+            await onChars(text.count)
+        }
+        return Generated(text: text, model: model, pageRead: withURL ? read : nil)
+    }
+
+    private static func explain(_ e: Error) -> String {
+        guard let e = e as? HTTPFailure else { return e.localizedDescription }
+        switch e.status {
+        // 분당 한도(Flash-Lite 15회)일 수도, 하루 한도일 수도 있음 — Google이 구분해 주지 않음
+        case 429: return "무료 사용 한도에 걸렸습니다. 1분 뒤 다시 해 보고, 그래도 안 되면 오늘 한도를 다 쓴 것이라 \(resetText)에 다시 채워집니다. 급하면 ChatGPT로 만들어 가져오기 해 주세요."
+        case 500...: return "AI 서버가 지금 붐빕니다. 잠시 뒤 다시 시도하거나, ChatGPT로 만들어 가져오기 해 주세요."
+        default: return "AI 요청 실패 (HTTP \(e.status)): \(e.body)"
+        }
+    }
+
+    /// 상세페이지 캡처도 글자가 읽히게 넓이 1600·면적 1200만 픽셀까지 줄인 JPEG (웹 toJpegPart와 같은 기준)
+    static func jpeg(_ data: Data) -> Data? {
+        guard let src = CGImageSourceCreateWithData(data as CFData, nil),
+              let p = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+              var w = p[kCGImagePropertyPixelWidth] as? Double, var h = p[kCGImagePropertyPixelHeight] as? Double else { return nil }
+        if ((p[kCGImagePropertyOrientation] as? Int) ?? 1) >= 5 { swap(&w, &h) }   // 세로로 찍은 사진은 EXIF로 돌려 보인다
+        let s = min(1, 1600 / w, (12e6 / (w * h)).squareRoot())
+        return Bean.compressedPhoto(data, maxPixel: Int((max(w, h) * s).rounded()))
+    }
+
+    // MARK: 하루 횟수 (웹 firebase.ts watchAiUsage·countAiUse와 같은 문서)
+
+    private static let la = TimeZone(identifier: "America/Los_Angeles")!
+
+    /// 무료 한도가 다시 채워지는 시각(미국 서부 자정)을 현지 시각으로: "오후 5시"
+    static var resetText: String {
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = la
+        let next = cal.nextDate(after: .now, matching: DateComponents(hour: 0, minute: 0, second: 0), matchingPolicy: .nextTime) ?? .now
+        return next.formatted(.dateTime.hour())
+    }
+
+    private static func usageURL(_ cfg: Config) -> URL {
+        let day = Date.now.formatted(Date.ISO8601FormatStyle(timeZone: la).year().month().day())
+        return URL(string: "https://firestore.googleapis.com/v1/projects/\(cfg.projectId)/databases/(default)/documents/usage/\(day)")!
+    }
+
+    static func usedToday(_ auth: GoogleAuth) async throws -> Int {
+        struct Doc: Decodable { struct Field: Decodable { var integerValue: String? }; var fields: [String: Field]? }
+        let cfg = try await loadConfig()
+        var req = URLRequest(url: usageURL(cfg))
+        req.setValue("Bearer " + (try await firebaseToken(auth, cfg)), forHTTPHeaderField: "Authorization")
+        do {
+            let doc = try JSONDecoder().decode(Doc.self, from: try await send(req))
+            return Int(doc.fields?["count"]?.integerValue ?? "0") ?? 0
+        } catch let e as HTTPFailure where e.status == 404 {
+            return 0
+        } catch let e as HTTPFailure where e.status == 403 {
+            throw Failure(message: "웹 빈무위키에 초대된 Google 계정이 아닙니다 (\(auth.email ?? "")).")
+        }
+    }
+
+    /// 레시피가 만들어졌을 때 1 올림(규칙: 1씩만 증가)
+    static func countUse(_ auth: GoogleAuth) async throws {
+        let cfg = try await loadConfig()
+        let doc = usageURL(cfg).absoluteString.replacingOccurrences(of: "https://firestore.googleapis.com/v1/", with: "")
+        let body: [String: Any] = ["writes": [["transform": ["document": doc, "fieldTransforms": [["fieldPath": "count", "increment": ["integerValue": "1"]]]]]]]
+        var req = URLRequest(url: URL(string: "https://firestore.googleapis.com/v1/projects/\(cfg.projectId)/databases/(default)/documents:commit")!)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("Bearer " + (try await firebaseToken(auth, cfg)), forHTTPHeaderField: "Authorization")
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        _ = try await send(req)
+    }
+
+    /// 앱의 Google 액세스 토큰으로 Firebase Auth 로그인 → Firebase ID 토큰(1시간). 웹과 같은 사용자(같은 이메일)로 규칙이 적용된다
+    private static func firebaseToken(_ auth: GoogleAuth, _ cfg: Config) async throws -> String {
+        if let firebase, firebase.expires > .now.addingTimeInterval(60) { return firebase.token }
+        guard auth.isSignedIn else { throw Failure(message: "설정에서 Google 로그인을 하면 만들 수 있습니다.") }
+        struct Res: Decodable { var idToken: String; var expiresIn: String }
+        let access = try await auth.validAccessToken()
+        var req = URLRequest(url: URL(string: "https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=\(cfg.apiKey)")!)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: [
+            "postBody": "access_token=\(access)&providerId=google.com", "requestUri": "http://localhost", "returnSecureToken": true,
+        ] as [String: Any])
+        do {
+            let r = try JSONDecoder().decode(Res.self, from: try await send(req))
+            firebase = (r.idToken, .now.addingTimeInterval(Double(r.expiresIn) ?? 3600))
+            return r.idToken
+        } catch let e as HTTPFailure where e.body.contains("INVALID_IDP_RESPONSE") {
+            throw Failure(message: "웹 빈무위키 로그인에 이 앱이 아직 허용되지 않았습니다 (관리자: Firebase 콘솔 › Authentication › Google › 외부 프로젝트 클라이언트 ID 허용 목록).")
+        }
+    }
+
+    // MARK: HTTP
+
+    private static func get(_ url: URL) async throws -> Data {
+        try await send(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
+    }
+
+    private static func send(_ req: URLRequest) async throws -> Data {
+        let (data, response) = try await URLSession.shared.data(for: req)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else { throw HTTPFailure(status: status, body: String(decoding: data.prefix(300), as: UTF8.self)) }
+        return data
+    }
+}
+
+/// 만드는 중인 작업 하나(앱 전체 공용). 시트를 닫아도 계속 돌고, 화면 오른쪽 아래 AIPill이 진행을 보여 준다(웹 ImportPage 스토어와 같은 역할)
+@MainActor @Observable final class AIJob {
+    static let shared = AIJob()
+
+    enum Phase {
+        case idle
+        case running(started: Date, chars: Int)
+        case draft(BeanImport, model: String, pageRead: Bool?)
+        case failed(String)
+    }
+
+    var phase = Phase.idle
+    var open = false                 // 시트 표시
+    var url = ""
+    var note = ""
+    var photos: [Data] = []
+    var left: Int?                   // 오늘 남은 횟수 (nil = 아직 모름)
+    var usageError: String?
+    var saved: Bean?                 // 저장 직후 목록에서 선택할 원두
+
+    var isRunning: Bool { if case .running = phase { true } else { false } }
+
+    func refreshUsage(_ auth: GoogleAuth?) async {
+        guard let auth else { return }
+        do { left = max(0, AIRecipe.daily - (try await AIRecipe.usedToday(auth))); usageError = nil }
+        catch { usageError = error.localizedDescription }
+    }
+
+    func start(_ auth: GoogleAuth) {
+        let started = Date.now
+        phase = .running(started: started, chars: 0)
+        let (url, note, photos) = (url, note, photos)
+        #if os(iOS)
+        // 다른 앱으로 가도 iOS가 잠깐(~30초) 더 돌려 준다. 그 뒤엔 앱이 멈춰 요청이 끊긴다
+        let bg = UIApplication.shared.beginBackgroundTask(withName: "AI 레시피")
+        #endif
+        Task {
+            defer {
+                #if os(iOS)
+                UIApplication.shared.endBackgroundTask(bg)
+                #endif
+            }
+            do {
+                let g = try await AIRecipe.generate(url: url, note: note, photos: photos) { [weak self] chars in
+                    guard let self, case .running(started, let old) = self.phase else { return }
+                    // 1%마다만 갱신 (글자마다 다시 그리지 않게)
+                    if chars * 100 / AIRecipe.expectedChars != old * 100 / AIRecipe.expectedChars { self.phase = .running(started: started, chars: chars) }
+                }
+                let imp = try BeanImport.parse(g.text)
+                guard case .running(started, _) = phase else { return }
+                phase = .draft(imp, model: g.model, pageRead: g.pageRead)
+                // 차감 기준 = 레시피가 만들어졌을 때(웹과 같음). 기록 실패는 결과를 막지 않는다
+                try? await AIRecipe.countUse(auth)
+                await refreshUsage(auth)
+            } catch {
+                guard case .running(started, _) = phase else { return }
+                phase = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    func save(into context: ModelContext, existing: [Bean]) -> Bean? {
+        guard case .draft(let imp, _, _) = phase else { return nil }
+        let bean = imp.apply(to: context, existing: existing, regenerate: true)
+        reset()
+        open = false
+        saved = bean
+        return bean
+    }
+
+    /// 입력까지 비운다 (저장·버리기)
+    func reset() { phase = .idle; url = ""; note = ""; photos = [] }
+}

@@ -326,9 +326,16 @@ struct BeanImport: Decodable {
     }
 
     /// 같은 이름의 원두가 있으면 기록만 추가(모드 B), 없으면 새 원두 생성(모드 A). 반환: 대상 원두
+    /// 이름·로스터리는 띄어쓰기·대소문자만 달라도 기존 표기로 맞춘다(웹 alignImport와 같음).
+    /// `regenerate`(AI로 만들기 — 항상 새 설계): 기존 원두면 정보도 갱신하고, 같은 서빙 × 드리퍼 × 변형의 ★ 중
+    /// 아직 마셔 보지 않은(평점 0) 레시피는 지운다. 평점을 준 기록은 남기고 ★만 옮긴다. 붙여넣기(모드 B 보정 기록)는 그대로 쌓는다.
     @discardableResult
-    func apply(to context: ModelContext, existing: [Bean]) -> Bean {
-        let target = existing.first { $0.name == bean.name } ?? makeBean(in: context)
+    func apply(to context: ModelContext, existing: [Bean], regenerate: Bool = false) -> Bean {
+        let loose = { (s: String) in s.filter { !$0.isWhitespace }.lowercased() }
+        let found = existing.first { loose($0.name) == loose(bean.name) }
+        let roaster = existing.first { !$0.roaster.isEmpty && loose($0.roaster) == loose(bean.roaster ?? "") }?.roaster
+        let target = found ?? makeBean(in: context, roaster: roaster)
+        if let found, regenerate { fill(found, roaster: roaster) }
         for dto in brews ?? [] {
             let brew = Brew()
             // 구 스키마 호환: "V60 ICED" → ICED + "V60"
@@ -347,30 +354,42 @@ struct BeanImport: Decodable {
             brew.notes = dto.notes ?? ""
             brew.rating = dto.rating ?? 0
             brew.variant = (dto.variant ?? "").trimmingCharacters(in: .whitespaces)
-            if dto.isFavorite ?? false { target.setFavorite(brew) }
+            if dto.isFavorite ?? false {
+                let stale = regenerate ? target.brews.filter { $0.isFavorite && $0.rating == 0 && $0.isIced == brew.isIced && $0.method == brew.method && $0.variant == brew.variant } : []
+                target.setFavorite(brew)
+                stale.forEach(context.delete(brew:))
+            }
             context.insert(brew)
             brew.bean = target
         }
         return target
     }
 
-    private func makeBean(in context: ModelContext) -> Bean {
+    private func makeBean(in context: ModelContext, roaster: String?) -> Bean {
         let b = Bean(name: bean.name)
-        b.roaster = bean.roaster ?? ""
-        b.country = canonical(bean.country, in: BeanOptions.countries)
-        b.region = bean.region ?? ""
-        b.farm = bean.farm ?? ""
-        b.altitude = bean.altitude ?? ""
-        b.variety = canonical(bean.variety, in: BeanOptions.varieties)
-        b.process = canonical(bean.process, in: BeanOptions.processes)
-        b.roastLevel = canonical(bean.roastLevel, in: BeanOptions.roastLevels)
-        b.isBlend = bean.blend ?? false
-        b.url = bean.url ?? ""
-        var seen = Set<String>()
-        b.cupNotes = (bean.cupNotes ?? []).map { FlavorWheel.canonicalName($0) ?? $0 }.filter { seen.insert($0).inserted }
-        b.memo = bean.memo ?? ""
+        fill(b, roaster: roaster)
         context.insert(b)
         return b
+    }
+
+    /// 들어온 값 중 비어 있지 않은 것만 덮어쓴다 (새 원두는 전부)
+    private func fill(_ b: Bean, roaster: String?) {
+        func set(_ key: ReferenceWritableKeyPath<Bean, String>, _ value: String) { if !value.isEmpty { b[keyPath: key] = value } }
+        set(\.roaster, roaster ?? bean.roaster ?? "")
+        set(\.country, canonical(bean.country, in: BeanOptions.countries))
+        set(\.region, bean.region ?? "")
+        set(\.farm, bean.farm ?? "")
+        set(\.altitude, bean.altitude ?? "")
+        set(\.variety, canonical(bean.variety, in: BeanOptions.varieties))
+        set(\.process, canonical(bean.process, in: BeanOptions.processes))
+        set(\.roastLevel, canonical(bean.roastLevel, in: BeanOptions.roastLevels))
+        set(\.url, bean.url ?? "")
+        set(\.memo, bean.memo ?? "")
+        if bean.blend == true { b.isBlend = true }
+        var seen = Set<String>()
+        let notes = (bean.cupNotes ?? []).map { FlavorWheel.canonicalName($0) ?? $0 }.filter { seen.insert($0).inserted }
+        if !notes.isEmpty { b.cupNotes = notes }
+        b.updatedAt = .now
     }
 
     /// 로스터 표기("Washed", "약배전")를 목록 표준 이름으로. 목록에 없으면 원문 유지.

@@ -33,6 +33,7 @@ struct BeanListView: View {
                 .toolbar {
                     Button("설정", systemImage: "gearshape") { showingSettings = true }
                         .accessibilityIdentifier("settingsButton")
+                    Button("AI로 만들기", systemImage: "sparkles") { AIJob.shared.open = true }
                     // ChatGPT가 출력한 📦 BeanMuWiki Import JSON을 클립보드에서 바로 가져온다 (ChatGPT_Prompt.md)
                     Button("가져오기", systemImage: "doc.on.clipboard") {
                         switch ClipboardImport.run(into: context, existing: beans) {
@@ -47,6 +48,7 @@ struct BeanListView: View {
                 .sheet(isPresented: $showingForm) { BeanFormView() }
                 .sheet(isPresented: $showingSettings) { SettingsView() }
                 .importErrorAlert($importError)
+                .onChange(of: AIJob.shared.saved) { _, bean in if let bean { selection = bean } }
                 .task { context.migrateLegacyIced(); context.fillIceGramsFromNotes(); Snapshot.repairIdentity(in: context) }
                 #if DEBUG
                 .task { context.seedIfNeeded(beansEmpty: beans.isEmpty) }

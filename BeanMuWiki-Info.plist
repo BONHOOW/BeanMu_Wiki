@@ -4,6 +4,8 @@
 <dict>
 	<!-- Google OAuth 콜백 스킴 (클라이언트 ID 역순). macOS에서 기본 브라우저(Chrome 등)로 로그인하면 이 스킴으로 결과가 돌아온다.
 	     GoogleConfig.clientID를 바꾸면 여기도 같이 바꿀 것. 나머지 키는 Xcode가 생성(GENERATE_INFOPLIST_FILE). -->
+	<key>NSCameraUsageDescription</key>
+	<string>AI로 레시피를 만들 때 원두 봉투를 찍어 올립니다.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

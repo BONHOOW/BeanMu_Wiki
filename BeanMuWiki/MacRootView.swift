@@ -67,6 +67,7 @@ struct MacRootView: View {
         }
         .sheet(isPresented: $showingForm) { BeanFormView() }
         .importErrorAlert($importError)
+        .onChange(of: AIJob.shared.saved) { _, saved in if let saved { item = .beans; bean = saved } }
         .onChange(of: item) {
             // 필터를 바꿨을 때 선택된 원두가 결과에 없으면 문서를 비운다
             if let bean, !filteredBeans.contains(bean) { self.bean = nil }
@@ -161,6 +162,8 @@ struct MacRootView: View {
                 }
                 .toolbar {
                     ToolbarItemGroup(placement: .primaryAction) {
+                        Button("AI로 만들기", systemImage: "sparkles") { AIJob.shared.open = true }
+                            .help("판매 페이지 링크·사진으로 AI 레시피 만들기")
                         Button("가져오기", systemImage: "doc.on.clipboard") { importClipboard() }
                             .keyboardShortcut("v", modifiers: [.command, .shift])
                             .help("클립보드의 ChatGPT JSON 가져오기 (⇧⌘V)")
