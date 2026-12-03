@@ -5,6 +5,16 @@ import UIKit
 
 @MainActor
 struct ModelTests {
+    @Test func conditionStripBalancesRows() {
+        // 7칸(ICED)은 4+3, 5칸(HOT)은 3+2, 4칸은 한 줄, 3열 한도면 7칸은 3+3+1, 빈 목록은 0
+        #expect(ConditionStrip.balanced(count: 7, maxColumns: 4) == (2, 4))
+        #expect(ConditionStrip.balanced(count: 5, maxColumns: 4) == (2, 3))
+        #expect(ConditionStrip.balanced(count: 6, maxColumns: 4) == (2, 3))
+        #expect(ConditionStrip.balanced(count: 4, maxColumns: 4) == (1, 4))
+        #expect(ConditionStrip.balanced(count: 7, maxColumns: 3) == (3, 3))
+        #expect(ConditionStrip.balanced(count: 0, maxColumns: 4) == (0, 0))
+    }
+
     @Test func ratioText() {
         let brew = Brew()
         brew.doseGrams = 15; brew.waterGrams = 240

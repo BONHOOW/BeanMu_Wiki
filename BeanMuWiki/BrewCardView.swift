@@ -419,16 +419,41 @@ enum IceFill: CaseIterable {
 }
 
 /// 추출 조건을 "라벨 위 · 값 아래" 셀로 늘어놓는다 — 점으로 이어 붙인 한 줄보다 어느 숫자가 무엇인지 바로 읽힌다. 좁으면 줄바꿈
+/// 조건 셀(원두·물·얼음·온도·비율·최종·시간). 한 줄에 다 들어가면 한 줄, 아니면 열이 맞는 표(4·3·2열).
+/// 줄 수를 먼저 정하고 열을 고르게 나눈다(7개 → 4+3, 5개 → 3+2) — 흘려 넣으면 "시간"만 홀로 둘째 줄에 떨어졌다(2026-12-03 아이폰 화면)
 struct ConditionStrip: View {
     let items: [(label: String, value: String)]
 
     var body: some View {
-        FlowLayout(spacing: 16) {
-            ForEach(items, id: \.label) { item in
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(item.label).font(.caption2).foregroundStyle(Color.muted)
-                    Text(item.value).font(.system(.body, design: .rounded).weight(.semibold)).monospacedDigit().foregroundStyle(Color.ink)
-                }
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 16) { cells(items) }
+            grid(maxColumns: 4)
+            grid(maxColumns: 3)
+            grid(maxColumns: 2)
+        }
+    }
+
+    /// n개를 최대 k열로: 줄 수 = ⌈n/k⌉, 열 = ⌈n/줄 수⌉
+    static func balanced(count n: Int, maxColumns k: Int) -> (rows: Int, columns: Int) {
+        guard n > 0, k > 0 else { return (0, 0) }
+        let rows = (n + k - 1) / k
+        return (rows, (n + rows - 1) / rows)
+    }
+
+    private func grid(maxColumns k: Int) -> some View {
+        let (rows, cols) = Self.balanced(count: items.count, maxColumns: k)
+        return Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: Theme.s8) {
+            ForEach(0..<rows, id: \.self) { r in
+                GridRow { cells(Array(items[(r * cols)..<min((r + 1) * cols, items.count)])) }
+            }
+        }
+    }
+
+    @ViewBuilder private func cells(_ items: [(label: String, value: String)]) -> some View {
+        ForEach(items, id: \.label) { item in
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.label).font(.caption2).foregroundStyle(Color.muted)
+                Text(item.value).font(.system(.body, design: .rounded).weight(.semibold)).monospacedDigit().foregroundStyle(Color.ink)
             }
         }
     }

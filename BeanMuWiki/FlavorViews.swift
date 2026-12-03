@@ -265,7 +265,11 @@ struct FlowLayout: Layout {
     var spacing: CGFloat = 8
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        arrange(width: proposal.width ?? .infinity, subviews).size
+        let width = proposal.width ?? .infinity
+        let size = arrange(width: width, subviews).size
+        // 배치 때와 같은 폭을 돌려준다. 가장 긴 줄의 폭(maxX)을 돌려주면 부모가 그 폭(픽셀 반올림)으로 배치해
+        // 그 줄이 한 번 더 접히고 아래 내용과 겹친다 — 2026-12-03 아이폰 14 Pro 레시피 카드 그라인더 칩
+        return CGSize(width: width.isFinite ? width : size.width, height: size.height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {

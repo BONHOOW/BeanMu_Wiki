@@ -313,8 +313,8 @@ extension ModelContext {
 
         let iced = Brew()
         iced.isIced = true; iced.doseGrams = 20; iced.waterGrams = 180; iced.iceGrams = 120; iced.waterTempC = 94
-        iced.grind = "코만단테 22클릭"; iced.time = "2:15"; iced.rating = 4; iced.isFavorite = true
-        iced.steps = [PourStep(atSeconds: 0, grams: 50, note: "블룸"),
+        iced.grind = "타임모어 C3S 14클릭 · S5 PRO 6.5 · 코만단테 C40 24클릭 · 홀츠클로츠 E80 35 Step"; iced.time = "2:25"; iced.rating = 4; iced.isFavorite = true   // 프롬프트 결과처럼 그라인더 4대 — 레시피 카드 줄바꿈 검증용
+        iced.steps = [PourStep(atSeconds: 0, grams: 50, note: "5~6 g/s 블룸, 원두 전체 적시고 스푼 1회 스터링"),
                       PourStep(atSeconds: 40, grams: 115, note: ""),
                       PourStep(atSeconds: 80, grams: 180, note: "센터 푸어")]
         insert(iced); iced.bean = bean
