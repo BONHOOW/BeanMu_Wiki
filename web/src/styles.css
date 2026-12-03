@@ -202,18 +202,21 @@ dialog.sheet::backdrop { background: rgb(0 0 0 / .45); backdrop-filter: blur(2px
 button.close { width: 32px; height: 32px; padding: 0; border: none; border-radius: 50%; background: var(--tint); color: var(--muted); font-size: 13px; }
 button.close:hover { color: var(--ink); }
 .sheet-body .seg { margin: 0; }
-.sheet-body > button.primary, .sheet-body > label.button { align-self: flex-start; }
+/* 창 안 탭은 차분하게 — 꽉 찬 초록은 맨 아래 주 버튼 하나만 */
+.sheet-body .seg button.on, .sheet-body .seg button.on:hover { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / .14); }
+:root[data-theme="dark"] .sheet-body .seg button.on { background: color-mix(in srgb, var(--ink) 14%, var(--card)); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sheet-body .seg button.on { background: color-mix(in srgb, var(--ink) 14%, var(--card)); } }
 .sheet-body .card { margin: 0; }
 .sheet-body .banner { margin: 0; }
 button.sm, label.button.sm { height: 34px; padding: 0 14px; font-size: 14px; }
 /* 창 맨 아래: 남은 횟수(왼쪽) + 주 버튼(오른쪽). 휴대폰 시트에선 버튼이 위·꽉 차게 */
-.sheet-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--line); }
+.sheet-foot { order: 1; /* 오류 문구는 항상 이 줄 위에 */ display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--line); }
 .sheet-foot > span { flex: 1; min-width: 0; }
 .sheet-foot.end { justify-content: flex-end; }
 
-/* 사진: 점선 상자 하나에 붙여넣기 칸 + 미리보기 + 선택 버튼 */
-.photos { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px; border: 1.5px dashed var(--line); border-radius: var(--r); transition: border-color .15s, background .15s; }
-.photos:focus-within { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 5%, var(--card)); }
+/* 점선 상자: AI 사진(붙여넣기 칸 + 미리보기 + 선택 버튼), 앱 백업 파일 */
+.drop { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px; border: 1.5px dashed var(--line); border-radius: var(--r); text-align: center; transition: border-color .15s, background .15s; }
+.drop:focus-within { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 5%, var(--card)); }
 .dropzone { align-self: stretch; color: var(--muted); font-size: 14px; text-align: center; cursor: text; caret-color: transparent; outline: none; }
 .dropzone:empty::before { content: attr(data-placeholder); }
 .thumbs { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; align-items: center; }

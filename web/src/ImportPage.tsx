@@ -142,19 +142,25 @@ export function ImportDialog({ sheet, user, beans, onClose, onDone }: {
         {sheet === 'ai' && <AiTab uid={user.uid} busy={busy} save={save} />}
         {sheet === 'import' && tab === 'json' && (
           <>
-            <p className="muted small">ChatGPT 답변 맨 끝의 📦 JSON 블록을 통째로 붙여넣으세요(코드블록 표시가 섞여도 됩니다). 이미 있는 이름의 원두는 정보와 ★ 기준 레시피가 새것으로 바뀝니다. 처음이면 <a href="#/guide" onClick={() => ref.current?.close()}>가이드</a>부터.</p>
+            <p className="muted small">ChatGPT 답변 맨 끝의 📦 JSON 블록을 통째로 붙여넣으세요(코드블록 표시가 섞여도 됩니다). 처음이면 <a href="#/guide" onClick={() => ref.current?.close()}>가이드</a>부터.</p>
             <textarea rows={9} value={text} autoFocus onChange={(e) => setText(e.target.value)} placeholder='{"bean": {...}, "brews": [...]}' />
-            <button className="primary" disabled={busy || !text.trim()} onClick={() => { try { save(parseImport(text)) } catch (e: any) { setErr(`가져오지 못했습니다: ${e.message ?? e}`) } }}>{busy ? '올리는 중…' : '가져오기'}</button>
+            <div className="sheet-foot">
+              <span className="muted small">같은 이름의 원두는 정보와 ★ 기준 레시피가 새것으로 바뀝니다</span>
+              <button className="primary" disabled={busy || !text.trim()} onClick={() => { try { save(parseImport(text)) } catch (e: any) { setErr(`가져오지 못했습니다: ${e.message ?? e}`) } }}>{busy ? '올리는 중…' : '가져오기'}</button>
+            </div>
           </>
         )}
         {sheet === 'import' && tab === 'file' && (
           <>
-            <p className="muted small">빈무위키 앱 › 설정 › 백업 파일 내보내기로 만든 .json. 앱에 있는 원두를 한 번에 옮길 때 씁니다.</p>
-            <label className={`button primary ${busy ? 'disabled' : ''}`}>
-              {busy ? '올리는 중…' : '파일 선택…'}
-              <input type="file" accept="application/json,.json" hidden disabled={busy}
-                onChange={(e) => { const f = e.target.files?.[0]; if (f) importFile(f); e.target.value = '' }} />
-            </label>
+            <p className="muted small">빈무위키 앱 › 설정 › 백업 파일 내보내기로 만든 .json으로 앱에 있는 원두를 한 번에 옮깁니다. 같은 원두는 덮어씁니다.</p>
+            <div className="drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && !busy) importFile(f) }}>
+              <span className="muted small">백업 파일(.json)을 끌어다 놓거나</span>
+              <label className={`button sm ${busy ? 'disabled' : ''}`}>
+                {busy ? '올리는 중…' : '파일 선택'}
+                <input type="file" accept="application/json,.json" hidden disabled={busy}
+                  onChange={(e) => { const f = e.target.files?.[0]; if (f) importFile(f); e.target.value = '' }} />
+              </label>
+            </div>
           </>
         )}
         {err && <p className="error">{err}</p>}
@@ -231,7 +237,7 @@ function AiTab({ uid, busy, save }: { uid: string; busy: boolean; save: (imp: Pa
       <p className="muted small">판매 페이지 링크나 원두 봉투·상세페이지 사진을 넣으면 AI가 원두를 조사해 <b>내 장비</b>의 드리퍼마다 ICED·HOT 레시피를 만듭니다. <b>둘 다 넣으면 가장 정확합니다.</b></p>
       <input type="url" inputMode="url" placeholder="판매 페이지 링크 (https://…)" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="판매 페이지 링크" />
       {/* 점선 상자 하나에 붙여넣기 칸·사진·선택 버튼. 붙여넣기 칸 안엔 아무것도 넣지 않음(contentEditable이라 비워 두는 처리와 placeholder가 깨짐) */}
-      <div className="photos" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); addPhotos(e.dataTransfer.files) }}>
+      <div className="drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); addPhotos(e.dataTransfer.files) }}>
         {/* 붙여넣기 칸: 내용은 항상 비워 둠(글자 입력 막음). 휴대폰에서 길게 눌러 '붙여넣기' 메뉴를 띄우는 용도 */}
         <div className="dropzone" contentEditable suppressContentEditableWarning inputMode="none" role="textbox" aria-label="사진 붙여넣기"
           data-placeholder="봉투·상세페이지 사진을 붙여넣거나(⌘V · 길게 눌러 붙여넣기) 끌어다 놓기"
