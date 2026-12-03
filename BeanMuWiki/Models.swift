@@ -314,6 +314,11 @@ struct BeanImport: Decodable {
     var bean: BeanDTO
     var brews: [BrewDTO]?
 
+    /// AI가 원두를 못 알아보고 지어낸 결과(2026-12-03 실측: `미지의 블렌드 (추정)` / 로스터 `미확인 (추정)`) — 웹 model.ts isUnidentified와 같은 기준
+    var isUnidentified: Bool {
+        [bean.name, bean.roaster ?? ""].contains { $0.contains("(추정)") || $0.contains("미확인") } || bean.name.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
     /// 코드블록·설명이 섞여 있어도 첫 `{`부터 마지막 `}`까지만 파싱한다.
     static func parse(_ text: String) throws -> BeanImport {
         guard let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"), start < end else {

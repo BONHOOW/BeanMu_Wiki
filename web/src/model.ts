@@ -376,6 +376,9 @@ export function flowSplit(note: string): [string | null, string] {
 }
 
 export const grindParts = (grind: string) => grind.split('·').map((s) => s.trim()).filter(Boolean)
+/** AI가 원두를 못 알아보고 지어낸 결과(2026-12-03 실측: `미지의 블렌드 (추정)` / 로스터 `미확인 (추정)`) — 앱 BeanImport.isUnidentified와 같은 기준 */
+export const isUnidentified = (imp: { bean: { name: string; roaster: string } }) =>
+  [imp.bean.name, imp.bean.roaster].some((s) => s.includes('(추정)') || s.includes('미확인')) || !imp.bean.name.trim()
 
 const fmt = (n: number) => (Math.round(n * 10) / 10).toString()
 export const gramsText = (g: number) => `${fmt(g)}g`

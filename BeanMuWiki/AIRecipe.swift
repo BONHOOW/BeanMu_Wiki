@@ -430,6 +430,7 @@ extension AIRecipe {
                     if chars * 100 / expected != old * 100 / expected { self.phase = .running(started: started, chars: chars) }
                 }
                 let imp = try BeanImport.parse(g.text)
+                if imp.isUnidentified { throw AIRecipe.Failure(message: "링크·사진에서 원두를 확인하지 못했습니다. 상세페이지 캡처나 봉투 사진을 올려 주세요.") }
                 guard case .running(started, _) = phase else { return }
                 phase = .draft(imp, model: g.model, pageRead: g.pageRead)
                 // 차감 기준 = 레시피가 만들어졌을 때(웹과 같음). 기록 실패는 결과를 막지 않는다

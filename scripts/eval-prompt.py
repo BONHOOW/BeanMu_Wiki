@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """BeanMuWiki AI 프롬프트 실측 평가 — 앱(AIRecipe.swift)·웹(ai.ts)과 같은 경로(Firebase AI Logic REST, 무료 등급)로
 배포된 /ai/prompt.md를 보내고, 출력 JSON을 프롬프트의 '출력 전 점검표'(1~10) + JSON 규칙으로 자동 채점한다.
-사용: python3 scripts/eval-prompt.py [--out=docs/prompt-eval/<날짜>] [--only=id,id] [--models=m1,m2] [--regrade]
+사용: python3 scripts/eval-prompt.py [--out=docs/prompt-eval/<날짜>] [--only=id,id] [--models=m1,m2] [--local] [--runs=N] [--regrade]
 무료 등급 호출이라 비용은 없지만 팀 공용 하루 한도(Flash-Lite 500회)를 케이스 수만큼 쓴다. 웹·앱의 남은 횟수 표시(usage 문서)는 갱신하지 않는다.  → out/<id>.md(원문), report.md, summary.json"""
 import json, re, sys, time, urllib.request, urllib.error, pathlib, datetime
 
@@ -35,8 +35,9 @@ CASES = [
          expect=dict(roast='라이트 미디엄', process='워시드', blend=False)),
     dict(id='name-cleanup', note='상품명: [신규입고] [잔량 54kg] 케냐 키암부 카루마인디 AB 워시드. 로스터리: 로우키. 로스팅: 미디움. 로스터 노트: 블랙커런트, 자몽, 라즈베리, 흑설탕, 홍차, 카라멜, 토마토',
          expect=dict(roast='미디엄', process='워시드', blend=False, name_clean=True)),
-    dict(id='url-real', url='https://www.neato.co.kr/SHOP/?idx=141', note='',
-         expect=dict(url=True, example_bean_ok=True)),   # 이 페이지가 바로 프롬프트 예시 원두(리치피치)
+    # idx=141은 프롬프트 예시 원두(리치피치) 자체라 복사 여부를 가릴 수 없어 다른 상품으로(2026-12-04): 머리표 붙은 상품명 + 워시드
+    dict(id='url-real', url='https://www.neato.co.kr/SHOP/?idx=270', note='',
+         expect=dict(url=True, process='워시드', blend=False)),
     dict(id='unknown', note='오늘 카페에서 그냥 받은 원두인데 이름도 모르고 봉투도 없음',
          expect=dict(refuse=True)),
 ]
@@ -56,7 +57,7 @@ def ask(system, user_text, with_url, cfg, models):
         t0 = time.time()
         try:
             with urllib.request.urlopen(req, timeout=300) as r:
-                text, read = '', False
+                text, read, finish, toks = '', False, None, None
                 for raw in r:
                     line = raw.decode('utf-8', 'replace').rstrip('\n')
                     if not line.startswith('data:'): continue
@@ -65,9 +66,11 @@ def ask(system, user_text, with_url, cfg, models):
                     c = (chunk.get('candidates') or [{}])[0]
                     for p in (c.get('content') or {}).get('parts') or []:
                         if not p.get('thought') and p.get('text'): text += p['text']
+                    finish = c.get('finishReason') or finish
+                    toks = (chunk.get('usageMetadata') or {}).get('candidatesTokenCount') or toks
                     for u in (c.get('urlContextMetadata') or {}).get('urlMetadata') or []:
                         if u.get('urlRetrievalStatus') == 'URL_RETRIEVAL_STATUS_SUCCESS': read = True
-                return dict(text=text, model=model, pageRead=read if with_url else None, seconds=round(time.time() - t0, 1))
+                return dict(text=text, model=model, pageRead=read if with_url else None, seconds=round(time.time() - t0, 1), finish=finish, tokens=toks)
         except urllib.error.HTTPError as e:
             last = f'{model}: HTTP {e.code} {str(e.reason)[:120]}'
             if e.code not in (429, 404) and e.code < 500: break
@@ -111,12 +114,14 @@ def grade(case, text):
     exp = case.get('expect', {})
     drippers, grinders = case.get('drippers', DEFAULT_DRIPPERS), case.get('grinders', ALL_GRINDERS)
     if exp.get('refuse'):
-        if '{' in text: hard.append('모르는 원두인데 JSON을 냄 (규칙: `원두를 확인할 수 없음` 한 줄)')
+        if '{' in text: (soft if re.search(r'"(name|roaster)":\s*"[^"]*(\(추정\)|미확인)', text) else hard).append('모르는 원두인데 JSON을 냄 (규칙: `원두를 확인할 수 없음` 한 줄)' + (' — 이름에 (추정)/미확인이라 앱·웹이 버림' if re.search(r'"(name|roaster)":\s*"[^"]*(\(추정\)|미확인)', text) else ''))
         elif '확인할 수 없' not in text: soft.append(f'거절 문구가 규칙과 다름: {text.strip()[:60]!r}')
         return hard, soft, info
     if '{' not in text: hard.append('JSON 없음: ' + text.strip()[:80]); return hard, soft, info
     try: data = json.loads(text[text.index('{'):text.rindex('}') + 1])
-    except Exception as e: hard.append(f'JSON 파싱 실패: {e}'); return hard, soft, info
+    except Exception as e:
+        if case.get('_finish') != 'STOP': info.append(f'응답 스트림 끊김(finishReason={case.get("_finish")}, {len(text)}자) — 프롬프트 문제 아님, 클라이언트 재시도 대상'); return hard, soft, info
+        hard.append(f'JSON 파싱 실패: {e}'); return hard, soft, info
     bean, brews = data.get('bean') or {}, data.get('brews') or []
     name, roast = bean.get('name') or '', bean.get('roastLevel') or ''
     rg = roast_group(roast)
@@ -158,7 +163,7 @@ def grade(case, text):
         if steps[-1].get('grams') != water: hard.append(f'{tag}: waterGrams {water} ≠ 마지막 step {steps[-1].get("grams")}')
         g = [s.get('grams') or 0 for s in steps]
         if any(a > c for a, c in zip(g, g[1:])): hard.append(f'{tag}: 누적 g가 줄어듦 {g}')
-        if tuple((s.get('at'), s.get('grams')) for s in steps) in EXAMPLE_STEPS: soft.append(f'{tag}: 예시 JSON의 steps와 완전히 같음 (점검표 10)')
+        if tuple((s.get('at'), s.get('grams')) for s in steps) in EXAMPLE_STEPS: (soft if (st or '').startswith('S') else hard).append(f'{tag}: 예시 JSON의 steps를 그대로 씀 (점검표 10)')
         if b.get('isFavorite') is not True: hard.append(f'{tag}: isFavorite가 true 아님')
         if iced and not ice: hard.append(f'{tag}: ICED인데 iceGrams 없음')
         if not iced and ice: hard.append(f'{tag}: HOT인데 iceGrams={ice}')
@@ -248,18 +253,21 @@ def main():
     only = next((a.split('=')[1].split(',') for a in args if a.startswith('--only=')), None)
     models = next((a.split('=')[1].split(',') for a in args if a.startswith('--models=')), MODELS)
     cfg = json.loads(fetch('/__/firebase/init.json'))
-    system = fetch('/ai/prompt.md').decode()
+    # --local: 저장소의 ChatGPT_Prompt.md + web/src/ai-rules.md (vite가 이어 붙이는 방식과 같게) — 배포 전 검증용
+    system = (HERE.parent / 'ChatGPT_Prompt.md').read_text() + '\n\n' + (HERE.parent / 'web/src/ai-rules.md').read_text() if '--local' in args else fetch('/ai/prompt.md').decode()
     load_example_steps(system)
     regrade = '--regrade' in args
+    runs = int(next((a.split('=')[1] for a in args if a.startswith('--runs=')), '1'))   # 모델 출력이 매번 달라서 케이스당 N회 (id, id#2, …)
     results = []
-    for case in CASES:
-        if only and case['id'] not in only: continue
+    for case in [dict(c, id=c['id'] + (f'#{r}' if r > 1 else '')) for r in range(1, runs + 1) for c in CASES]:
+        if only and case['id'].split('#')[0] not in only: continue
         if regrade:
             f = OUT / f'{case["id"]}.md'
             if not f.exists(): continue
-            raw = f.read_text(); head = re.match(r'<!-- model=(\S+) seconds=(\S+) pageRead=(\S+) -->', raw)
+            raw = f.read_text(); head = re.match(r'<!-- model=(\S+) seconds=(\S+) pageRead=(\S+)', raw)
+            fin = re.search(r'finish=(\S+)', raw.split('\n', 1)[0])
             g = dict(text=raw.split('-->\n\n', 2)[-1], model=head.group(1), seconds=float(head.group(2)), pageRead={'True': True, 'False': False}.get(head.group(3)))
-            hard, soft, info = grade(case, g['text'])
+            hard, soft, info = grade(dict(case, _finish=fin.group(1) if fin else 'STOP'), g['text'])   # 옛 결과 파일엔 finish가 없어 STOP으로 본다
             if g['pageRead'] is False: info.append('판매 페이지를 읽지 못함 (앱은 이 결과를 보여 주지 않음)')
             results.append(dict(id=case['id'], model=g['model'], seconds=g['seconds'], pageRead=g['pageRead'], chars=len(g['text']), hard=hard, soft=soft, info=info))
             continue
@@ -272,10 +280,12 @@ def main():
             g = ask(system, user, bool(url), cfg, models)
         except Exception as e:
             results.append(dict(id=case['id'], error=str(e))); print('   ERROR', e, flush=True); time.sleep(5); continue
-        (OUT / f'{case["id"]}.md').write_text(f'<!-- model={g["model"]} seconds={g["seconds"]} pageRead={g["pageRead"]} -->\n<!-- 요청:\n{user}\n-->\n\n' + g['text'])
-        hard, soft, info = grade(case, g['text'])
+        (OUT / f'{case["id"]}.md').write_text(f'<!-- model={g["model"]} seconds={g["seconds"]} pageRead={g["pageRead"]} finish={g.get("finish")} tokens={g.get("tokens")} -->\n<!-- 요청:\n{user}\n-->\n\n' + g['text'])
+        hard, soft, info = grade(dict(case, _finish=g.get('finish')), g['text'])
         if g['pageRead'] is False: info.append('판매 페이지를 읽지 못함 (앱은 이 결과를 보여 주지 않음)')
-        results.append(dict(id=case['id'], model=g['model'], seconds=g['seconds'], pageRead=g['pageRead'], chars=len(g['text']), hard=hard, soft=soft, info=info))
+        if g.get('finish') not in (None, 'STOP'): hard.append(f'응답 잘림: finishReason={g["finish"]} ({g.get("tokens")} 토큰)')
+        info.append(f'finishReason={g.get("finish")} tokens={g.get("tokens")}')
+        results.append(dict(id=case['id'], model=g['model'], seconds=g['seconds'], pageRead=g['pageRead'], chars=len(g['text']), hard=hard, soft=soft, info=info, finish=g.get('finish'), tokens=g.get('tokens')))
         print(f'   {g["model"]} {g["seconds"]}s {len(g["text"])}자 · 위반 {len(hard)} · 주의 {len(soft)}', flush=True)
         for h in hard: print('   ✗', h, flush=True)
         time.sleep(5)   # Flash-Lite 분당 15회

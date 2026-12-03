@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { useLive } from './App'
 import { aiResetText, countAiUse, saveBeans, saveEquipment, watchAiUsage, watchEquipment } from './firebase'
 import {
-  type Bean, DRIPPERS, type Equipment, GRINDERS, type ImportResult as Parsed, MAX_DRIPPERS, alignImport, mergeImport, mergeSnapshot, parseImport, parseSnapshot,
+  type Bean, DRIPPERS, type Equipment, GRINDERS, type ImportResult as Parsed, MAX_DRIPPERS, alignImport, isUnidentified, mergeImport, mergeSnapshot, parseImport, parseSnapshot,
 } from './model'
 
 export interface ImportResult { text: string; href?: string }
@@ -44,7 +44,9 @@ function startJob(input: AiInput) {
       if (Math.floor(chars / step) !== Math.floor((ai.job?.chars ?? 0) / step)) put({ chars })
     }))
     .then((g) => {
-      put({ draft: { imp: parseImport(g.text), model: g.model, pageRead: g.pageRead } })
+      const imp = parseImport(g.text)
+      if (isUnidentified(imp)) throw new Error('링크·사진에서 원두를 확인하지 못했습니다. 상세페이지 캡처나 봉투 사진을 올려 주세요.')
+      put({ draft: { imp, model: g.model, pageRead: g.pageRead } })
       countAiUse().catch(() => {}) // 레시피가 나왔을 때만 차감
     })
     .catch((e) => put({ error: String(e?.message ?? e) }))
