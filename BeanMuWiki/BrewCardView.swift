@@ -32,6 +32,7 @@ struct BeanRecipeCard: View {
     let first: Brew
     @State private var picked: Brew?
     @State private var notesExpanded = false
+    @State private var calibrating: Brew?   // AI 맛 보정 시트 (지금 고른 드리퍼의 레시피)
 
     var body: some View {
         let siblings = first.bean?.dripperSiblings(of: first) ?? [first]
@@ -79,9 +80,15 @@ struct BeanRecipeCard: View {
             }
             .buttonStyle(.borderedProminent).tint(.cta).controlSize(.large)
             .accessibilityIdentifier(brew.isIced ? "openBrewCardIced" : "openBrewCard")
+            Button { calibrating = brew } label: {
+                Label("AI 맛 보정", systemImage: "sparkles").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered).controlSize(.large)
+            .accessibilityIdentifier("calibrate")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardStyle()
+        .sheet(item: $calibrating) { CalibrateSheet(brew: $0) }
     }
 }
 

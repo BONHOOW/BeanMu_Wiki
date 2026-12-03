@@ -341,3 +341,160 @@ struct CameraPicker: UIViewControllerRepresentable {
     }
 }
 #endif
+
+/// AI 맛 보정 — 마셔 본 레시피에 피드백(프리셋·메모·실제 시간·평점) → 같은 자리의 새 ★ 레시피 (웹 CalibrateDialog와 같은 흐름).
+/// 시트를 닫으면 취소. 저장하면 이전 ★는 기록으로 남는다
+struct CalibrateSheet: View {
+    let brew: Brew
+    @Environment(\.syncEngine) private var engine
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @State private var picks: [String] = []
+    @State private var memo = ""
+    @State private var time = ""
+    @State private var rating: Int?
+    @State private var phase = Phase.form
+    @State private var left: Int?
+    @State private var task: Task<Void, Never>?
+
+    enum Phase { case form, running(started: Date, chars: Int), result(Brew, model: String), failed(String) }
+
+    init(brew: Brew) {
+        self.brew = brew
+        _rating = State(initialValue: brew.rating > 0 ? brew.rating : nil)
+    }
+
+    private var subtitle: String {
+        "\(brew.servingLabel) · \(brew.methodVariantLabel) · \(brew.isFavorite ? "★ 기준 레시피" : "최근 기록")"
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form { content }
+                .navigationTitle("AI 맛 보정")
+                #if os(iOS)
+                .toolbarTitleDisplayMode(.inline)
+                #endif
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("닫기") { task?.cancel(); dismiss() } } }
+        }
+        .formSheet()
+        .task {
+            guard let auth = engine?.auth else { return }
+            left = (try? await AIRecipe.usedToday(auth)).map { max(0, AIRecipe.daily - $0) }
+        }
+        .onDisappear { task?.cancel() }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch phase {
+        case .running(let started, let chars):
+            Section {
+                TimelineView(.periodic(from: started, by: 1)) { ctx in
+                    HStack(spacing: Theme.s8) {
+                        ProgressView().controlSize(.small)
+                        Text("\(chars > 0 ? "레시피 고치는 중" : "피드백 분석 중") · \(max(0, Int(ctx.date.timeIntervalSince(started))))초").monospacedDigit()
+                    }
+                }
+            } header: { Text(subtitle) } footer: { Text("보통 10~30초 걸립니다. 이 창을 닫으면 취소됩니다.") }
+        case .result(let next, let model):
+            let rows = AIRecipe.changes(from: brew, to: next)
+            Section {
+                if rows.isEmpty { Text("수치는 그대로이고 붓는 방법만 바뀌었습니다. 아래 설명을 보세요.").foregroundStyle(.secondary) }
+                ForEach(rows.indices, id: \.self) { i in
+                    HStack(alignment: .firstTextBaseline, spacing: Theme.s12) {
+                        Text(rows[i].label).foregroundStyle(.secondary).frame(width: 40, alignment: .leading)
+                        Text(rows[i].old).strikethrough().foregroundStyle(.secondary)
+                        Text("→")
+                        Text(rows[i].new).bold()
+                    }
+                    .font(.subheadline).monospacedDigit()
+                }
+            } header: { Text("바뀐 값 · \(model)") }
+            let note = AIRecipe.calibrationNote(next.notes)
+            if !note.isEmpty { Section("보정 설명") { Text(note.memoAttributed).font(.subheadline) } }
+            Section {
+                Button("저장", systemImage: "square.and.arrow.down") {
+                    AIRecipe.applyCalibration(next, replacing: brew, rating: rating, in: context)
+                    dismiss()
+                }
+                Button("피드백 고치기", systemImage: "arrow.uturn.backward") { phase = .form }
+            } footer: {
+                Text("저장하면 새 레시피가 같은 자리의 ★ 기준 레시피가 되고, 지금 레시피는 \(rating.map { "평점 \($0)점으로 " } ?? "")기록에 남습니다.")
+            }
+        default: form
+        }
+    }
+
+    @ViewBuilder private var form: some View {
+        Section {
+            Text("이 레시피로 내려 마신 느낌을 고르면 AI가 원인을 짚어 **한두 가지만** 조금씩 고친 레시피를 만듭니다. 여러 번 고칠수록 이 원두에 맞춰집니다.")
+                .font(.subheadline).foregroundStyle(.secondary)
+        } header: { Text(subtitle) }
+        ForEach(AIRecipe.tastePresets, id: \.group) { preset in
+            Section(preset.group) {
+                FlowLayout(spacing: 8) {
+                    ForEach(preset.items, id: \.self) { p in
+                        let on = picks.contains(p)
+                        Button { if on { picks.removeAll { $0 == p } } else { picks.append(p) } } label: {
+                            Text(on ? "✓ \(p)" : p).font(.subheadline.weight(on ? .semibold : .regular))
+                                .padding(.horizontal, 12).padding(.vertical, 6)
+                                .background(on ? Color.brand.opacity(0.14) : Color.clear, in: .capsule)
+                                .overlay(Capsule().strokeBorder(on ? Color.brand.opacity(0.55) : Color.hairline))
+                                .foregroundStyle(on ? Color.brand : Color.ink)
+                                .contentShape(.capsule)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+                .padding(.vertical, Theme.s4)
+            }
+        }
+        Section {
+            TextField("더 하고 싶은 말 (선택) — 예: 향은 좋은데 끝맛이 텁텁함", text: $memo)
+            TextField("실제 추출 시간 (선택) — 예: \(brew.time.isEmpty ? "2:30" : brew.time)", text: $time)
+            HStack {
+                Text("이번 평점")
+                Spacer()
+                ForEach(1...5, id: \.self) { n in
+                    Button { rating = rating == n ? nil : n } label: {
+                        Image(systemName: "star.fill").foregroundStyle(n <= (rating ?? 0) ? Color.cherry : Color.hairline)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(n)점")
+                }
+            }
+        }
+        Section {
+            Button("보정 레시피 만들기", systemImage: "sparkles") { run() }
+                .disabled(picks.isEmpty && memo.trimmingCharacters(in: .whitespaces).isEmpty || left == 0)
+        } footer: {
+            VStack(alignment: .leading, spacing: Theme.s8) {
+                if let left { Text(left == 0 ? "오늘 횟수를 다 썼습니다 · \(AIRecipe.resetText)에 다시 채워집니다" : "오늘 남은 횟수 **\(left)** / \(AIRecipe.daily) · AI로 만들기와 같이 씀") }
+                if case .failed(let message) = phase { Text("실패했습니다: \(message)").foregroundStyle(.red) }
+            }
+        }
+    }
+
+    private func run() {
+        guard let bean = brew.bean else { return }
+        guard let auth = engine?.auth else { phase = .failed("설정에서 Google 로그인을 하면 만들 수 있습니다."); return }
+        let text = AIRecipe.calibrationText(bean: bean, brew: brew, picks: picks, memo: memo, time: time)
+        let started = Date.now
+        phase = .running(started: started, chars: 0)
+        task = Task {
+            do {
+                let g = try await AIRecipe.calibrate(text: text) { chars in
+                    if case .running(started, let old) = phase, chars / 50 != old / 50 { phase = .running(started: started, chars: chars) }
+                }
+                guard var dto = try BeanImport.parse(g.text).brews?.first else { throw AIRecipe.Failure(message: "보정 레시피를 받지 못했습니다. 다시 시도해 주세요.") }
+                dto.iced = brew.isIced   // 변환이 서빙을 보고 얼음을 남기므로 먼저 맞춤
+                let next = AIRecipe.fitCalibration(BeanImport.makeBrew(dto), to: brew)
+                try? await AIRecipe.countUse(auth)   // 레시피가 나왔을 때만 차감(AI로 만들기와 같음)
+                if !Task.isCancelled { phase = .result(next, model: g.model) }
+            } catch {
+                if !Task.isCancelled { phase = .failed(error.localizedDescription) }
+            }
+        }
+    }
+}

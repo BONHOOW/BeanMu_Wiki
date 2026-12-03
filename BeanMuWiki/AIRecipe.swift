@@ -102,15 +102,31 @@ enum AIRecipe {
         parts += images.map { ["inlineData": ["mimeType": "image/jpeg", "data": $0.base64EncodedString()]] }
         var body: [String: Any] = ["systemInstruction": ["parts": [["text": system]]], "contents": [["role": "user", "parts": parts]]]
         if !url.isEmpty { body["tools"] = [["urlContext": [String: Any]()]] }
-        let payload = try JSONSerialization.data(withJSONObject: body)
+        return try await ask(payload: try JSONSerialization.data(withJSONObject: body), cfg: cfg, withURL: !url.isEmpty, onChars: onChars) { g in
+            // 근거 없이 지어낸 결과는 보여 주지 않음(실측: 페이지를 못 읽으면 프롬프트 예시 원두를 베껴 냄)
+            if g.pageRead == false && images.isEmpty { throw Failure(message: "판매 페이지를 읽지 못했습니다. 봉투나 상세페이지 사진을 함께 올려 주세요.") }
+            if !g.text.contains("{") { throw Failure(message: "링크·사진에서 원두를 확인하지 못했습니다. 상세페이지 캡처나 봉투 사진을 올려 주세요.") }
+        }
+    }
 
+    /// AI 맛 보정(모드 B) — 지침은 배포된 /ai/calibrate.md(웹 ai.ts calibrateRecipe와 같은 글), 요청문은 calibrationText
+    static func calibrate(text: String, onChars: @escaping @MainActor (Int) -> Void) async throws -> Generated {
+        let cfg = try await loadConfig()
+        let system = String(decoding: try await get(site.appending(path: "ai/calibrate.md")), as: UTF8.self)
+        let body: [String: Any] = ["systemInstruction": ["parts": [["text": system]]], "contents": [["role": "user", "parts": [["text": text]]]]]
+        return try await ask(payload: try JSONSerialization.data(withJSONObject: body), cfg: cfg, withURL: false, onChars: onChars) { g in
+            if !g.text.contains("{") { throw Failure(message: "보정 레시피를 받지 못했습니다. 다시 시도해 주세요.") }
+        }
+    }
+
+    /// 모델 체인으로 한 번 요청. 한도(429)·없음(404)·혼잡(5xx)·연결 끊김이면 다음 모델로. check가 던지면 그대로 실패
+    private static func ask(payload: Data, cfg: Config, withURL: Bool, onChars: @escaping @MainActor (Int) -> Void,
+                            check: (Generated) throws -> Void) async throws -> Generated {
         var last: Error = Failure(message: "AI 응답이 없습니다")
         for model in models {
             do {
-                let g = try await stream(model: model, payload: payload, cfg: cfg, withURL: !url.isEmpty, onChars: onChars)
-                // 근거 없이 지어낸 결과는 보여 주지 않음(실측: 페이지를 못 읽으면 프롬프트 예시 원두를 베껴 냄)
-                if g.pageRead == false && images.isEmpty { throw Failure(message: "판매 페이지를 읽지 못했습니다. 봉투나 상세페이지 사진을 함께 올려 주세요.") }
-                if !g.text.contains("{") { throw Failure(message: "링크·사진에서 원두를 확인하지 못했습니다. 상세페이지 캡처나 봉투 사진을 올려 주세요.") }
+                let g = try await stream(model: model, payload: payload, cfg: cfg, withURL: withURL, onChars: onChars)
+                try check(g)
                 return g
             } catch let e as HTTPFailure {
                 last = e
@@ -265,6 +281,76 @@ enum AIRecipe {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else { throw HTTPFailure(status: status, body: String(decoding: data.prefix(300), as: UTF8.self)) }
         return data
+    }
+}
+
+// MARK: - AI 맛 보정 (웹 model.ts TASTE_PRESETS·calibrationText·fitCalibration·applyCalibration·recipeChanges와 같은 규칙)
+
+extension AIRecipe {
+    /// 프리셋 = 프롬프트 '맛 표현별 기본 진단' 제목과 같은 말(모델이 진단표를 그대로 타게). 웹과 같은 목록
+    static let tastePresets: [(group: String, items: [String])] = [
+        ("맛", ["쓴맛이 난다", "떫다 / 입안이 마른다", "시다 / 산미가 날카롭다", "밋밋하다 / 물 같다", "너무 진하다", "단맛이 부족하다"]),
+        ("향", ["향이 안 난다", "산미가 향을 가린다", "탄 맛 / 스모키", "여운이 짧다"]),
+        ("추출", ["물이 너무 빨리 빠졌다", "물이 너무 늦게 빠졌다"]),
+    ]
+
+    /// 보정 요청문: 원두 한 줄 + 이전 레시피 JSON(가져오기 스키마, 키 정렬) + 피드백
+    static func calibrationText(bean: Bean, brew: Brew, picks: [String], memo: String, time: String) -> String {
+        let n = { (d: Double?) -> Any in d ?? NSNull() }
+        let prev: [String: Any] = [
+            "doseGrams": n(brew.doseGrams), "grind": brew.grind, "iceGrams": brew.isIced ? n(brew.iceGrams) : NSNull(), "iced": brew.isIced,
+            "method": brew.method, "notes": brew.notes, "steps": brew.steps.map { ["at": $0.timeText, "grams": $0.grams, "note": $0.note] as [String: Any] },
+            "time": brew.time, "variant": brew.variant, "waterGrams": n(brew.waterGrams), "waterTempC": brew.waterTempC.map { $0 as Any } ?? NSNull(),
+        ]
+        let json = (try? JSONSerialization.data(withJSONObject: prev, options: [.sortedKeys, .withoutEscapingSlashes])).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+        let info = [bean.name, bean.roaster, bean.country, bean.process, bean.roastLevel].filter { !$0.isEmpty }.joined(separator: " / ")
+        let memo = memo.trimmingCharacters(in: .whitespacesAndNewlines), time = time.trimmingCharacters(in: .whitespacesAndNewlines)
+        return ["원두: \(info)\(bean.cupNotes.isEmpty ? "" : " / 컵노트 \(bean.cupNotes.joined(separator: ", "))")",
+                "이전 레시피:\n\(json)",
+                "피드백: \(picks.isEmpty ? "(고른 항목 없음 — 메모 참고)" : picks.joined(separator: ", "))",
+                memo.isEmpty ? nil : "메모: \(memo)", time.isEmpty ? nil : "실제 추출 시간: \(time)"].compactMap { $0 }.joined(separator: "\n")
+    }
+
+    /// AI 결과를 이전 레시피 자리에 맞춘다: 서빙·드리퍼·변형은 이전 그대로, 그라인더는 이전에 있던 것만
+    /// (2026-12-03 실측 4건 중 2건이 이전 메모의 매버릭을 grind에 끼워 넣음 — 지침으로는 안 막혀 코드로)
+    static func fitCalibration(_ next: Brew, to old: Brew) -> Brew {
+        let name = { (p: String) in
+            p.replacingOccurrences(of: #"\s+[\d.~–-]+\s*(클릭|[Ss]tep|단계)?\s*(\(추정\))?\s*$"#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+        }
+        let had = Set(old.grindParts.map(name)), kept = next.grindParts.filter { had.contains(name($0)) }
+        next.method = old.method; next.isIced = old.isIced; next.variant = old.variant
+        if !old.isIced { next.iceGrams = nil } else if next.iceGrams == nil { next.iceGrams = old.iceGrams }   // AI가 iced를 빠뜨리면 변환 때 얼음이 빠짐
+        if !had.isEmpty, !kept.isEmpty { next.grind = kept.joined(separator: " · ") }
+        return next
+    }
+
+    /// 저장: 마셔 본 이전 ★는 지우지 않고 ★만 떼어 기록으로(평점을 줬으면 그 값), 새 레시피는 같은 자리 ★. 원두 정보는 그대로
+    static func applyCalibration(_ next: Brew, replacing old: Brew, rating: Int?, in context: ModelContext) {
+        guard let bean = old.bean else { return }
+        old.isFavorite = false; old.rating = rating ?? old.rating; old.updatedAt = .now
+        next.isFavorite = false; next.rating = 0; next.date = .now; next.updatedAt = .now
+        context.insert(next)
+        next.bean = bean
+        bean.setFavorite(next)
+        bean.updatedAt = .now
+    }
+
+    /// 보정 미리보기: 바뀐 값만 (항목, 이전, 새)
+    static func changes(from a: Brew, to b: Brew) -> [(label: String, old: String, new: String)] {
+        let g = { (d: Double?) in d?.gramsText ?? "—" }, c = { (t: Int?) in t.map { "\($0)℃" } ?? "—" }, t = { (s: String) in s.isEmpty ? "—" : s }
+        let ga = a.grindParts, gb = b.grindParts
+        let steps = { (x: Brew) in x.steps.map { "\($0.timeText) \($0.grams.formatted(.number.precision(.fractionLength(0...1))))" }.joined(separator: " · ") }
+        var rows = [("원두", g(a.doseGrams), g(b.doseGrams)), ("물", g(a.waterGrams), g(b.waterGrams))]
+        if a.isIced { rows.append(("얼음", g(a.iceGrams), g(b.iceGrams))) }
+        rows += [("온도", c(a.waterTempC), c(b.waterTempC)), ("시간", t(a.time), t(b.time))]
+        rows += (0..<max(ga.count, gb.count)).map { ("분쇄", $0 < ga.count ? ga[$0] : "—", $0 < gb.count ? gb[$0] : "—") }
+        rows.append(("단계", steps(a), steps(b)))
+        return rows.filter { $0.1 != $0.2 }.map { (label: $0.0, old: $0.1, new: $0.2) }
+    }
+
+    /// notes 맨 앞 `**보정 N차**` 섹션(다음 `**` 제목 전까지). 없으면 ""
+    static func calibrationNote(_ notes: String) -> String {
+        notes.range(of: #"\*\*보정[^*]*\*\*[\s\S]*?(?=\n\s*\*\*|$)"#, options: .regularExpression).map { String(notes[$0]).trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
     }
 }
 

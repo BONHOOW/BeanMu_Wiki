@@ -349,23 +349,7 @@ struct BeanImport: Decodable {
         let target = found ?? makeBean(in: context, roaster: roaster)
         if let found, regenerate { fill(found, roaster: roaster) }
         for dto in brews ?? [] {
-            let brew = Brew()
-            // 구 스키마 호환: "V60 ICED" → ICED + "V60"
-            let method = (dto.method ?? "").replacingOccurrences(of: "ICED", with: "", options: .caseInsensitive).trimmingCharacters(in: .whitespaces)
-            brew.method = method.isEmpty ? brewMethods[0] : canonicalMethod(method)
-            brew.isIced = dto.iced == true || dto.method?.localizedCaseInsensitiveContains("ICED") == true
-            brew.iceGrams = brew.isIced ? dto.iceGrams : nil
-            brew.doseGrams = dto.doseGrams
-            brew.steps = (dto.steps ?? []).compactMap { s in
-                s.grams.map { PourStep(atSeconds: PourStep.seconds(from: s.at ?? "") ?? 0, grams: $0, note: s.note ?? "") }
-            }
-            brew.waterGrams = dto.waterGrams ?? brew.steps.last?.grams
-            brew.waterTempC = dto.waterTempC.map { Int($0.rounded()) }
-            brew.grind = dto.grind ?? ""
-            brew.time = dto.time ?? ""
-            brew.notes = dto.notes ?? ""
-            brew.rating = dto.rating ?? 0
-            brew.variant = (dto.variant ?? "").trimmingCharacters(in: .whitespaces)
+            let brew = Self.makeBrew(dto)
             if dto.isFavorite ?? false {
                 let stale = regenerate ? target.brews.filter { $0.isFavorite && $0.rating == 0 && $0.isIced == brew.isIced && $0.method == brew.method && $0.variant == brew.variant } : []
                 target.setFavorite(brew)
@@ -375,6 +359,28 @@ struct BeanImport: Decodable {
             brew.bean = target
         }
         return target
+    }
+
+    /// JSON 기록 하나 → Brew (아직 컨텍스트 밖, ★·원두 연결 전). 가져오기와 AI 맛 보정 미리보기가 같이 쓴다
+    static func makeBrew(_ dto: BrewDTO) -> Brew {
+        let brew = Brew()
+        // 구 스키마 호환: "V60 ICED" → ICED + "V60"
+        let method = (dto.method ?? "").replacingOccurrences(of: "ICED", with: "", options: .caseInsensitive).trimmingCharacters(in: .whitespaces)
+        brew.method = method.isEmpty ? brewMethods[0] : canonicalMethod(method)
+        brew.isIced = dto.iced == true || dto.method?.localizedCaseInsensitiveContains("ICED") == true
+        brew.iceGrams = brew.isIced ? dto.iceGrams : nil
+        brew.doseGrams = dto.doseGrams
+        brew.steps = (dto.steps ?? []).compactMap { s in
+            s.grams.map { PourStep(atSeconds: PourStep.seconds(from: s.at ?? "") ?? 0, grams: $0, note: s.note ?? "") }
+        }
+        brew.waterGrams = dto.waterGrams ?? brew.steps.last?.grams
+        brew.waterTempC = dto.waterTempC.map { Int($0.rounded()) }
+        brew.grind = dto.grind ?? ""
+        brew.time = dto.time ?? ""
+        brew.notes = dto.notes ?? ""
+        brew.rating = dto.rating ?? 0
+        brew.variant = (dto.variant ?? "").trimmingCharacters(in: .whitespaces)
+        return brew
     }
 
     private func makeBean(in context: ModelContext, roaster: String?) -> Bean {

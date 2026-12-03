@@ -266,7 +266,8 @@ const grinderName = (part: string) => part.replace(/\s+[\d.~–-]+\s*(클릭|ste
 export function fitCalibration(old: Brew, next: Brew): Brew {
   const had = new Set(grindParts(old.grind).map(grinderName))
   const kept = grindParts(next.grind).filter((p) => had.has(grinderName(p)))
-  return { ...next, method: old.method, isIced: old.isIced, variant: old.variant, iceGrams: old.isIced ? next.iceGrams : null,
+  // AI가 iced를 빠뜨리면 parseImport가 얼음을 null로 둠 → 이전 얼음 유지
+  return { ...next, method: old.method, isIced: old.isIced, variant: old.variant, iceGrams: old.isIced ? next.iceGrams ?? old.iceGrams : null,
     grind: had.size && kept.length ? kept.join(' · ') : next.grind }
 }
 

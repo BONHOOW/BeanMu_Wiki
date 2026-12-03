@@ -239,6 +239,7 @@ describe('AI 맛 보정', () => {
     const ai = { ...old, grind: '타임모어 C3S 14클릭 · S5 PRO 6.5 · 코만단테 C40 24클릭 · 홀츠클로츠 E80 35 Step · 매버릭 90클릭' }
     expect(fitCalibration(was, ai).grind).toBe('타임모어 C3S 14클릭 · S5 PRO 6.5 · 코만단테 C40 24클릭 · 홀츠클로츠 E80 35 Step')
     expect(fitCalibration({ ...old, grind: '' }, ai).grind).toBe(ai.grind)   // 이전에 분쇄도가 없으면 그대로
+    expect(fitCalibration(old, { ...ai, isIced: false, iceGrams: null }).iceGrams).toBe(old.iceGrams)   // AI가 iced를 빠뜨려도 얼음 유지
   })
 
   it('lists only changed values and finds the calibration section', () => {

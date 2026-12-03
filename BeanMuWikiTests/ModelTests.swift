@@ -112,6 +112,27 @@ struct ModelTests {
         #expect(try context.fetch(FetchDescriptor<Tombstone>()).count == 1)   // 지운 것은 다른 기기에도 전파
     }
 
+    /// AI 맛 보정 (웹 model.test.ts 'AI 맛 보정'과 같은 규칙): 요청문 · 자리·그라인더 고정 · 이전 ★는 기록으로 · 원두 정보 그대로
+    @Test func calibrationKeepsBrewedStarAndSlot() throws {
+        let container = try makeContainer(); let context = container.mainContext
+        let bean = try BeanImport.parse(#"{"bean": {"name": "보정", "roaster": "R"}, "brews": [{"method": "V60", "iced": true, "doseGrams": 20, "waterGrams": 180, "iceGrams": 120, "waterTempC": 94, "grind": "타임모어 C3S 13클릭 · S5 PRO 6.1", "isFavorite": true}]}"#).apply(to: context, existing: [])
+        let old = try #require(bean.brews.first)
+        let text = AIRecipe.calibrationText(bean: bean, brew: old, picks: ["쓴맛이 난다"], memo: " 텁텁 ", time: "")
+        #expect(text.contains("피드백: 쓴맛이 난다") && text.contains("메모: 텁텁") && !text.contains("실제 추출 시간"))
+        #expect(text.contains(#""grind":"타임모어 C3S 13클릭 · S5 PRO 6.1""#) && text.contains(#""iced":true"#))
+        // AI가 드리퍼를 바꾸고 iced를 빠뜨리고 매버릭을 끼워 넣어도 이전 자리·얼음·그라인더로
+        let dto = try #require(BeanImport.parse(#"{"bean": {"name": "보정", "country": "엉뚱"}, "brews": [{"method": "V60 NEO", "doseGrams": 20, "waterGrams": 180, "iceGrams": 120, "waterTempC": 93, "grind": "타임모어 C3S 14클릭 · S5 PRO 6.5 · 매버릭 90클릭", "isFavorite": true}]}"#).brews?.first)
+        let next = AIRecipe.fitCalibration(BeanImport.makeBrew(dto), to: old)
+        #expect(next.method == "V60" && next.isIced && next.iceGrams == 120 && next.grind == "타임모어 C3S 14클릭 · S5 PRO 6.5")
+        #expect(AIRecipe.changes(from: old, to: next).map(\.label) == ["온도", "분쇄", "분쇄"])
+        AIRecipe.applyCalibration(next, replacing: old, rating: 4, in: context)
+        try context.save()
+        #expect(bean.brews.count == 2 && bean.country.isEmpty)
+        #expect(!old.isFavorite && old.rating == 4)
+        #expect(bean.brews.filter(\.isFavorite) == [next] && next.rating == 0)
+        #expect(AIRecipe.calibrationNote("**보정 2차**\n• 변경: 온도\n\n**준비**\n• 린싱") == "**보정 2차**\n• 변경: 온도")
+    }
+
     /// AI가 자주 내는 표기(상품명 머리표·'확인되지 않음'·미디움·노트 6개)를 정리하고, 머리표 붙은 채 저장된 원두와도 합쳐지는지 (웹과 같음)
     @Test func importCleansAIHabits() throws {
         let container = try makeContainer(); let context = container.mainContext
