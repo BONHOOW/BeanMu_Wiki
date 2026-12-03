@@ -37,7 +37,10 @@ struct AIRecipeSheet: View {
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("닫기") { close() } } }
         }
         .formSheet()
-        .task { await job.refreshUsage(engine?.auth) }
+        .task {
+            await job.refreshUsage(engine?.auth)
+            await job.loadEquipment(engine?.auth)
+        }
         .onChange(of: picked) { _, items in
             guard !items.isEmpty else { return }
             Task {
@@ -95,15 +98,43 @@ struct AIRecipeSheet: View {
             .disabled(job.photos.count >= 6)
             TextField("요청 (선택) — 예: 아이스만", text: $job.note)
         } footer: {
-            Text("판매 페이지 링크나 원두 봉투·상세페이지 사진(최대 6장)을 넣으면 AI가 원두를 조사해 ICED·HOT 레시피 6개를 만듭니다. **둘 다 넣으면 가장 정확합니다.**")
+            Text("판매 페이지 링크나 원두 봉투·상세페이지 사진(최대 6장)을 넣으면 AI가 원두를 조사해 **내 장비**의 드리퍼마다 ICED·HOT 레시피를 만듭니다. **둘 다 넣으면 가장 정확합니다.**")
         }
+        Section { equipment }
         Section {
             Button("레시피 만들기", systemImage: "sparkles") { if let auth = engine?.auth { job.start(auth) } }
-                .disabled(job.url.trimmingCharacters(in: .whitespaces).isEmpty && job.photos.isEmpty || (job.left ?? 0) == 0 || job.usageError != nil)
+                .disabled(job.url.trimmingCharacters(in: .whitespaces).isEmpty && job.photos.isEmpty || (job.left ?? 0) == 0 || job.usageError != nil || job.equipment == nil)
         } footer: {
             VStack(alignment: .leading, spacing: Theme.s8) {
                 usageLine
                 if case .failed(let message) = job.phase { Text("실패했습니다: \(message)").foregroundStyle(.red) }
+            }
+        }
+    }
+
+    /// 내 장비 — 웹 AI 창과 같은 값(계정에 저장)·같은 규칙. 펼쳐서 칩으로 고름
+    @ViewBuilder private var equipment: some View {
+        if let e = job.equipment {
+            DisclosureGroup {
+                EquipmentChips(title: "드리퍼", hint: "\(e.drippers.count)/\(AIRecipe.maxDrippers) · 드리퍼마다 ICED·HOT 1개씩",
+                               all: AIRecipe.drippers, selected: e.drippers, max: AIRecipe.maxDrippers) {
+                    job.setEquipment(.init(drippers: $0, grinders: e.grinders), engine?.auth)
+                }
+                EquipmentChips(title: "그라인더", hint: "레시피에 고른 것만 적힘", all: AIRecipe.grinders, selected: e.grinders, max: AIRecipe.grinders.count) {
+                    job.setEquipment(.init(drippers: e.drippers, grinders: $0), engine?.auth)
+                }
+            } label: {
+                HStack {
+                    Text("내 장비")
+                    Spacer()
+                    Text("\(e.drippers.joined(separator: " · ")) · 그라인더 \(e.grinders.count)대").foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            .accessibilityIdentifier("equipment")
+        } else {
+            HStack(spacing: Theme.s8) {
+                ProgressView().controlSize(.small)
+                Text("내 장비 불러오는 중…").foregroundStyle(.secondary)
             }
         }
     }
@@ -174,6 +205,40 @@ struct AIRecipeSheet: View {
     }
 }
 
+/// 장비 칩 — 웹 AI 창 '내 장비'와 같은 규칙: 마지막 하나는 못 끄고, max개를 고르면 나머지는 흐리게. 고른 칩은 옅은 초록 + ✓
+private struct EquipmentChips: View {
+    let title: String, hint: String, all: [String], selected: [String], max: Int
+    let onChange: ([String]) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.s8) {
+            HStack(spacing: 6) {
+                Text(title).bold()
+                Text(hint).foregroundStyle(.secondary)
+            }
+            .font(.caption)
+            FlowLayout(spacing: 8) {
+                ForEach(all, id: \.self) { x in
+                    let on = selected.contains(x)
+                    Button { onChange(all.filter { $0 == x ? !on : selected.contains($0) }) } label: {
+                        Text(on ? "✓ \(x)" : x).font(.subheadline.weight(on ? .semibold : .regular))
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .background(on ? Color.brand.opacity(0.14) : Color.clear, in: .capsule)
+                            .overlay(Capsule().strokeBorder(on ? Color.brand.opacity(0.55) : Color.hairline))
+                            .foregroundStyle(on ? Color.brand : Color.ink)
+                            .contentShape(.capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(on ? selected.count == 1 : selected.count >= max)
+                    .opacity(!on && selected.count >= max ? 0.4 : 1)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+        }
+        .padding(.vertical, Theme.s4)
+    }
+}
+
 /// 진행 상황: 첫 글자 전엔 조사·설계 중, 글이 나오면 받은 글자 수 기준 %
 struct AIProgress: View {
     let started: Date
@@ -182,7 +247,7 @@ struct AIProgress: View {
     var body: some View {
         TimelineView(.periodic(from: started, by: 1)) { ctx in
             let sec = max(0, Int(ctx.date.timeIntervalSince(started)))
-            let pct = min(99, chars * 100 / AIRecipe.expectedChars)
+            let pct = min(99, chars * 100 / AIJob.shared.expectedChars)
             VStack(alignment: .leading, spacing: Theme.s8) {
                 HStack(spacing: Theme.s8) {
                     if chars == 0 { ProgressView().controlSize(.small) }

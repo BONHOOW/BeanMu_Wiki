@@ -5,7 +5,7 @@ import SwiftData
 struct RecipesView: View {
     @Environment(\.syncEngine) private var engine
     @Query(sort: \Bean.createdAt, order: .reverse) private var beans: [Bean]
-    @State private var filter: Bool?   // nil = 전체, false = HOT, true = ICED
+    @State private var filter: Bool?   // nil = 전체, true = ICED, false = HOT
     @State private var selection: Brew?
 
     var body: some View {
@@ -13,8 +13,8 @@ struct RecipesView: View {
             VStack(spacing: 0) {
                 Picker("서빙 필터", selection: $filter) {
                     Text("전체").tag(Bool?.none)
-                    Text("HOT").tag(Bool?.some(false))
                     Text("ICED").tag(Bool?.some(true))
+                    Text("HOT").tag(Bool?.some(false))
                 }
                 .pickerStyle(.segmented).labelsHidden()
                 .accessibilityIdentifier("recipeFilter")
@@ -55,7 +55,7 @@ struct RecipeListColumn: View {
     @Environment(\.modelContext) private var context
     @State private var pendingDelete: Brew?
 
-    private var servings: [Bool] { filter.map { [$0] } ?? [false, true] }
+    private var servings: [Bool] { filter.map { [$0] } ?? [true, false] }   // ICED 먼저(웹과 같음)
     /// (원두, 기록) 쌍 — 원두 순서 유지
     var recipes: [(bean: Bean, brew: Brew)] {
         beans.flatMap { bean in servings.flatMap { iced in bean.recipeCards(iced: iced).map { (bean, $0) } } }

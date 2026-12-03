@@ -26,6 +26,92 @@ struct DripperBrewCard: View {
     }
 }
 
+/// 원두 문서의 레시피 카드 — 웹 BeanViews RecipeCard와 같은 구성(2026-12-03 맞춤):
+/// 드리퍼 선택 → 서빙·★/최근 기록·평점 → 조건(시간 포함) → 그라인더 → 단계 → 노트 두 줄 + 더 보기 → 타이머로 추출
+struct BeanRecipeCard: View {
+    let first: Brew
+    @State private var picked: Brew?
+    @State private var notesExpanded = false
+
+    var body: some View {
+        let siblings = first.bean?.dripperSiblings(of: first) ?? [first]
+        let brew = picked.flatMap { siblings.contains($0) ? $0 : nil } ?? first
+        VStack(alignment: .leading, spacing: Theme.s12) {
+            if siblings.count > 1 {
+                Picker("드리퍼", selection: Binding(get: { brew }, set: { picked = $0 })) {
+                    ForEach(siblings, id: \.uuid) { Text($0.method).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden()
+                .accessibilityIdentifier("recipeDripperPicker")
+            }
+            HStack(alignment: .firstTextBaseline, spacing: Theme.s8) {
+                ServingChip(brew: brew)
+                Text(brew.methodVariantLabel).font(.headline)
+                Text(brew.isFavorite ? "★ 기준 레시피" : "최근 기록").font(.caption.weight(.semibold))
+                    .foregroundStyle(brew.isFavorite ? Color.cherry : Color.muted)
+                Spacer(minLength: 0)
+                if brew.rating > 0 { Stars(rating: brew.rating) }
+            }
+            ConditionStrip(items: brew.conditionItems)
+            if !brew.grindParts.isEmpty {
+                FlowLayout(spacing: 6) {
+                    ForEach(brew.grindParts, id: \.self) { Pill(text: $0, font: .subheadline.weight(.semibold)) }
+                }
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(brew.steps.indices, id: \.self) { i in
+                    Divider().overlay(Color.hairline)
+                    StepRow(time: brew.steps[i].timeText, grams: brew.steps[i].grams.gramsText, note: brew.steps[i].note, state: .upcoming)
+                }
+                if let end = brew.endSeconds {
+                    Divider().overlay(Color.hairline)
+                    StepRow(time: PourStep.timeString(end), grams: "", note: "드리퍼 제거 / 추출 종료", state: .upcoming)
+                }
+            }
+            if !brew.notes.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(brew.notes.memoAttributed).font(.subheadline).foregroundStyle(Color.muted).lineLimit(notesExpanded ? nil : 2)
+                    Button(notesExpanded ? "접기" : "더 보기") { notesExpanded.toggle() }.font(.subheadline).buttonStyle(.borderless).tint(.brand)
+                }
+            }
+            NavigationLink { DripperBrewCard(brew: brew) } label: {
+                Label("타이머로 추출", systemImage: "timer").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent).tint(.cta).controlSize(.large)
+            .accessibilityIdentifier(brew.isIced ? "openBrewCardIced" : "openBrewCard")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle()
+    }
+}
+
+/// 단계 한 줄: 시각 · 누적 g · 유속 칩 + 설명. 추출 카드에선 지난 단계 ✓ · 지금 단계 초록 막대
+struct StepRow: View {
+    enum Status { case done, current, upcoming }
+    let time: String, grams: String, note: String
+    var state = Status.upcoming
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(time).frame(width: 44, alignment: .leading)
+            Text(grams).font(.system(.title3, design: .rounded, weight: .bold)).frame(width: 64, alignment: .trailing)
+            let s = PourStep(atSeconds: 0, grams: 0, note: note).flowSplit
+            VStack(alignment: .leading, spacing: 4) {
+                if let flow = s.flow { Pill(text: flow) }
+                if !s.rest.isEmpty { Text(s.rest) }
+            }
+            Spacer(minLength: 0)
+            if state == .done { Image(systemName: "checkmark") }
+        }
+        .font(.system(.body, design: .rounded)).monospacedDigit()
+        .foregroundStyle(state == .done ? Color.muted : state == .current ? Color.brand : Color.ink)
+        .padding(.vertical, 10).padding(.leading, 12)
+        .overlay(alignment: .leading) {
+            if state == .current { RoundedRectangle(cornerRadius: 1.5).fill(Color.brand).frame(width: 3) }
+        }
+    }
+}
+
 struct BrewCardView: View {
     let brew: Brew
     @State private var timer = BrewTimer()
@@ -43,10 +129,7 @@ struct BrewCardView: View {
         return strength == .normal ? sized : sized.withDose(factor: strength.factor, variant: strength.variant)
     }
     private var steps: [PourStep] { plan.steps }
-    private var endSeconds: Int? {
-        guard let end = PourStep.seconds(from: brew.time), end > (steps.last?.atSeconds ?? -1) else { return nil }
-        return end
-    }
+    private var endSeconds: Int? { brew.endSeconds }
     /// 단계 시작 시각 + 종료 시각. 인덱스 steps.count = 종료 행
     private var times: [Int] { steps.map(\.atSeconds) + (endSeconds.map { [$0] } ?? []) }
 
@@ -241,39 +324,17 @@ struct BrewCardView: View {
     private func stepList(phase: Int?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(steps.indices, id: \.self) { i in
-                row(time: steps[i].timeText, grams: steps[i].grams.gramsText, note: steps[i].note, state: state(i, phase))
+                StepRow(time: steps[i].timeText, grams: steps[i].grams.gramsText, note: steps[i].note, state: state(i, phase))
             }
             if let endSeconds {
-                row(time: PourStep.timeString(endSeconds), grams: "", note: "드리퍼 제거 / 추출 종료", state: state(steps.count, phase))
+                StepRow(time: PourStep.timeString(endSeconds), grams: "", note: "드리퍼 제거 / 추출 종료", state: state(steps.count, phase))
             }
         }
     }
 
-    private enum RowState { case done, current, upcoming }
-
-    private func state(_ i: Int, _ phase: Int?) -> RowState {
+    private func state(_ i: Int, _ phase: Int?) -> StepRow.Status {
         guard let phase else { return .upcoming }
         return i < phase ? .done : i == phase ? .current : .upcoming
-    }
-
-    private func row(time: String, grams: String, note: String, state: RowState) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(time).frame(width: 44, alignment: .leading)
-            Text(grams).font(.system(.title3, design: .rounded, weight: .bold)).frame(width: 64, alignment: .trailing)
-            let s = PourStep(atSeconds: 0, grams: 0, note: note).flowSplit
-            VStack(alignment: .leading, spacing: 4) {
-                if let flow = s.flow { Pill(text: flow) }
-                if !s.rest.isEmpty { Text(s.rest) }
-            }
-            Spacer(minLength: 0)
-            if state == .done { Image(systemName: "checkmark") }
-        }
-        .font(.system(.body, design: .rounded)).monospacedDigit()
-        .foregroundStyle(state == .done ? Color.muted : state == .current ? Color.brand : Color.ink)
-        .padding(.vertical, 10).padding(.leading, 12)
-        .overlay(alignment: .leading) {
-            if state == .current { RoundedRectangle(cornerRadius: 1.5).fill(Color.brand).frame(width: 3) }
-        }
     }
 
     @ViewBuilder
@@ -367,9 +428,14 @@ struct ServingChip: View {
 }
 
 extension Brew {
+    /// 마지막 단계보다 늦은 총 추출 시간이면 그 초 — "드리퍼 제거 / 추출 종료" 행 (추출 카드·원두 문서 레시피 카드 공용)
+    var endSeconds: Int? {
+        guard let end = PourStep.seconds(from: time), end > (steps.last?.atSeconds ?? -1) else { return nil }
+        return end
+    }
     /// 목록 행용 한 줄: "15g · 240g · 92℃ · 코만단테 24클릭 · 1:16" (없는 항목은 생략). ICED는 " · 얼음 120g · 최종 1:15"가 붙는다
     var conditionLine: String { line(includeGrind: true) }
-    /// 레시피 카드용 (라벨, 값) 셀. 없는 항목은 빠진다: 원두 · 물 · 얼음 · 온도 · 비율 · 최종
+    /// 레시피 카드용 (라벨, 값) 셀. 없는 항목은 빠진다: 원두 · 물 · 얼음 · 온도 · 비율 · 최종 · 시간
     var conditionItems: [(label: String, value: String)] {
         var items: [(label: String, value: String)] = []
         if let d = doseGrams { items.append(("원두", d.gramsText)) }
@@ -378,6 +444,7 @@ extension Brew {
         if let t = waterTempC { items.append(("온도", "\(t)℃")) }
         if let r = ratioText { items.append(("비율", r)) }
         if isIced, let f = finalRatioText { items.append(("최종", f)) }
+        if !time.isEmpty { items.append(("시간", time)) }   // 웹 레시피 카드와 같게
         return items
     }
     /// "타임모어 C3S 14클릭 · S5 PRO 4.0 · 코만단테 C40 22클릭" → 그라인더별 조각 (칩 하나씩)

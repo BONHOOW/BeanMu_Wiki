@@ -226,7 +226,7 @@ enum BeanOptions {
 
     // MARK: 로스팅 포인트 (밝은 → 어두운 순, hex = 실제 원두색 근사)
     static let roastLevels: [BeanOptionGroup] = [
-        BeanOptionGroup(name: "로스팅 포인트", hex: "#7F5A38", options: [
+        BeanOptionGroup(name: "배전도", hex: "#7F5A38", options: [
             BeanOption(name: "라이트", english: "Light · Light Roast · 약배전 · 라이트 로스트 · 시나몬 · Cinnamon · Agtron 75+", emoji: "", hex: "#C9A277"),
             BeanOption(name: "라이트 미디엄", english: "Light Medium · 라이트 미디움 · 뉴잉글랜드 · New England · Agtron 65–75", emoji: "", hex: "#B38A5C"),
             BeanOption(name: "미디엄 라이트", english: "Medium Light · 미디움 라이트 · 중약배전 · 시티 초입 · Agtron 60–65", emoji: "", hex: "#9C7247"),

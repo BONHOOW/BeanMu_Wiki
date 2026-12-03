@@ -17,8 +17,60 @@ enum AIRecipe {
     /// 무료 한도는 모델마다 따로라 앞 모델이 한도(429)·없음(404)·혼잡(5xx)이면 다음 모델로.
     /// Flash-Lite 먼저(웹 ai.ts와 같음, 2026-11-27 평가: Flash와 결과 차이는 작고 Flash-Lite는 15초 안팎, Flash는 1~4분·혼잡 실패 잦음)
     static let models = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.6-flash"]
-    /// 진행률 기준 글자 수(레시피 6개 JSON 실측 ~7,500자)
-    static let expectedChars = 7500
+    /// 진행률 기준 글자 수(레시피 6개 = 드리퍼 3개 JSON 실측 ~7,500자). 드리퍼 수에 비례 (웹 ImportPage expectedChars와 같음)
+    static func expectedChars(drippers: Int) -> Int { 7500 * max(1, drippers) / 3 }
+
+    // MARK: 내 장비 (웹 model.ts DRIPPERS·GRINDERS·equipmentOf와 같은 목록·규칙, 회원 문서 members/{uid}.equipment 공용)
+
+    static let drippers = ["V60", "V60 NEO", "V60 NEO 스위치", "하리오 스위치", "칼리타 웨이브", "칼리타 101", "오리가미", "클레버"]
+    static let grinders = ["타임모어 C3S", "타임모어 S5 PRO", "코만단테 C40", "홀츠클로츠 E80", "홀츠클로츠 매버릭 1.0"]
+    /// 레시피 6개(답변 ~7,500자)까지 — 더 늘리면 무료 모델 답이 잘리거나 규칙을 덜 지킴
+    static let maxDrippers = 3
+
+    struct Equipment: Equatable {
+        var drippers: [String], grinders: [String]
+        static let standard = Equipment(drippers: Array(AIRecipe.drippers.prefix(3)), grinders: AIRecipe.grinders)
+        /// 저장값에서 지금 목록에 있는 것만 목록 순으로. 하나도 없으면 기본 (웹 equipmentOf)
+        init(saved: [String: Any]?) {
+            let pick = { (all: [String], got: Any?) -> [String] in
+                let have = (got as? [Any])?.compactMap { $0 as? String } ?? []
+                return all.filter(have.contains)
+            }
+            let d = Array(pick(AIRecipe.drippers, saved?["drippers"]).prefix(AIRecipe.maxDrippers)), g = pick(AIRecipe.grinders, saved?["grinders"])
+            self.init(drippers: d.isEmpty ? Self.standard.drippers : d, grinders: g.isEmpty ? Self.standard.grinders : g)
+        }
+        init(drippers: [String], grinders: [String]) { self.drippers = drippers; self.grinders = grinders }
+    }
+
+    private static func memberURL(_ uid: String, _ query: String) async throws -> URL {
+        URL(string: "https://firestore.googleapis.com/v1/projects/\(try await loadConfig().projectId)/databases/(default)/documents/members/\(uid)?\(query)")!
+    }
+
+    /// 회원 문서의 equipment(없으면 기본)
+    static func loadEquipment(_ auth: GoogleAuth) async throws -> Equipment {
+        let (token, uid) = try await firebaseUser(auth)
+        var req = URLRequest(url: try await memberURL(uid, "mask.fieldPaths=equipment"), cachePolicy: .reloadIgnoringLocalCacheData)
+        req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        do {
+            let doc = try JSONSerialization.jsonObject(with: try await send(req)) as? [String: Any]
+            let fields = doc?["fields"] as? [String: Any]
+            return Equipment(saved: fields?["equipment"].map(FirestoreSync.plain) as? [String: Any])
+        } catch let e as HTTPFailure where e.status == 404 {
+            return Equipment(saved: nil)
+        }
+    }
+
+    /// equipment 필드만 바꾼다(updateMask) — 마스크 없이 쓰면 회원 문서 전체(이름·사진·원두 수)가 지워진다.
+    /// 회원 문서가 없으면(웹에 한 번도 안 들어온 계정) 만들지 않는다 — 웹 팀원 목록에 이름 없는 회원이 생기지 않게
+    static func saveEquipment(_ e: Equipment, _ auth: GoogleAuth) async throws {
+        let (token, uid) = try await firebaseUser(auth)
+        var req = URLRequest(url: try await memberURL(uid, "updateMask.fieldPaths=equipment&currentDocument.exists=true"))
+        req.httpMethod = "PATCH"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["fields": ["equipment": FirestoreSync.value(["drippers": e.drippers, "grinders": e.grinders] as [String: Any])]])
+        _ = try await send(req)
+    }
 
     struct Generated { let text: String; let model: String; let pageRead: Bool? }
     struct Failure: LocalizedError { let message: String; var errorDescription: String? { message } }
@@ -37,14 +89,16 @@ enum AIRecipe {
 
     // MARK: 생성
 
-    static func generate(url: String, note: String, photos: [Data], onChars: @escaping @MainActor (Int) -> Void) async throws -> Generated {
+    static func generate(url: String, note: String, photos: [Data], equipment: Equipment, onChars: @escaping @MainActor (Int) -> Void) async throws -> Generated {
         let cfg = try await loadConfig()
         let system = String(decoding: try await get(site.appending(path: "ai/prompt.md")), as: UTF8.self)
         let url = url.trimmingCharacters(in: .whitespacesAndNewlines), note = note.trimmingCharacters(in: .whitespacesAndNewlines)
         let images = photos.compactMap(jpeg)
-        let text = [url.isEmpty ? nil : "판매 페이지: \(url)", note.isEmpty ? nil : "요청·메모: \(note)", images.isEmpty ? nil : "사진 \(images.count)장 첨부"]
+        // 장비 줄은 ai-rules.md '장비' 절이 읽음 — 웹 ai.ts와 글자까지 같게
+        let text = [url.isEmpty ? nil : "판매 페이지: \(url)", note.isEmpty ? nil : "요청·메모: \(note)", images.isEmpty ? nil : "사진 \(images.count)장 첨부",
+                    "장비: 드리퍼 \(equipment.drippers.joined(separator: ", ")) / 그라인더 \(equipment.grinders.joined(separator: ", "))"]
             .compactMap { $0 }.joined(separator: "\n")
-        var parts: [[String: Any]] = [["text": text.isEmpty ? "사진의 원두" : text]]
+        var parts: [[String: Any]] = [["text": text]]
         parts += images.map { ["inlineData": ["mimeType": "image/jpeg", "data": $0.base64EncodedString()]] }
         var body: [String: Any] = ["systemInstruction": ["parts": [["text": system]]], "contents": [["role": "user", "parts": parts]]]
         if !url.isEmpty { body["tools"] = [["urlContext": [String: Any]()]] }
@@ -231,6 +285,8 @@ enum AIRecipe {
     var note = ""
     var photos: [Data] = []
     var left: Int?                   // 오늘 남은 횟수 (nil = 아직 모름)
+    var equipment: AIRecipe.Equipment?   // 내 장비 (nil = 불러오는 중 — 그동안 고르기·만들기 막음)
+    private(set) var expectedChars = AIRecipe.expectedChars(drippers: 3)   // 지금 작업의 진행률 기준
     var usageError: String?
     var saved: Bean?                 // 저장 직후 목록에서 선택할 원두
 
@@ -242,8 +298,24 @@ enum AIRecipe {
         catch { usageError = error.localizedDescription }
     }
 
+    func loadEquipment(_ auth: GoogleAuth?) async {
+        // 못 불러오면(로그인 전·네트워크) 기본 장비로 — 사용자가 고르기 전엔 저장하지 않으니 웹 값을 덮지 않는다
+        guard let auth else { equipment = AIRecipe.Equipment(saved: nil); return }
+        equipment = (try? await AIRecipe.loadEquipment(auth)) ?? AIRecipe.Equipment(saved: nil)
+    }
+
+    /// 고른 장비를 바로 쓰고 계정에 저장(실패해도 이번 작업엔 그대로)
+    func setEquipment(_ e: AIRecipe.Equipment, _ auth: GoogleAuth?) {
+        equipment = e
+        guard let auth else { return }
+        Task { try? await AIRecipe.saveEquipment(e, auth) }
+    }
+
     func start(_ auth: GoogleAuth) {
+        guard let equipment else { return }
         let started = Date.now
+        let expected = AIRecipe.expectedChars(drippers: equipment.drippers.count)
+        expectedChars = expected
         phase = .running(started: started, chars: 0)
         let (url, note, photos) = (url, note, photos)
         #if os(iOS)
@@ -257,10 +329,10 @@ enum AIRecipe {
                 #endif
             }
             do {
-                let g = try await AIRecipe.generate(url: url, note: note, photos: photos) { [weak self] chars in
+                let g = try await AIRecipe.generate(url: url, note: note, photos: photos, equipment: equipment) { [weak self] chars in
                     guard let self, case .running(started, let old) = self.phase else { return }
                     // 1%마다만 갱신 (글자마다 다시 그리지 않게)
-                    if chars * 100 / AIRecipe.expectedChars != old * 100 / AIRecipe.expectedChars { self.phase = .running(started: started, chars: chars) }
+                    if chars * 100 / expected != old * 100 / expected { self.phase = .running(started: started, chars: chars) }
                 }
                 let imp = try BeanImport.parse(g.text)
                 guard case .running(started, _) = phase else { return }

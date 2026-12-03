@@ -1,13 +1,14 @@
 import SwiftUI
 import SwiftData
 
-/// 원두 문서: 헤더(사진·이름·메타·로스팅·컵노트) → 원산지 인포박스 → 메모 → 추출 기록. iPhone·Mac 같은 레이아웃.
+/// 원두 문서(웹 원두 화면과 같은 순서, 2026-12-03): 헤더(사진·이름·메타·배전도·컵노트) → 레시피(ICED/HOT 탭 · 카드) → 메모 → 원산지 → 추출 기록. iPhone·Mac 같은 레이아웃.
 struct BeanDetailView: View {
     let bean: Bean
     @Environment(\.modelContext) private var context
     @State private var editing = false
     @State private var addingBrew = false
     @State private var editingBrew: Brew?
+    @State private var serving: Bool?   // 고른 서빙 탭. nil = 있는 서빙 중 ICED 먼저
     #if os(macOS)
     @State private var tableSelection: Set<Brew.ID> = []
     #endif
@@ -27,7 +28,7 @@ struct BeanDetailView: View {
     private var infoRows: [InfoRow] {
         [InfoRow(label: "로스터리", value: bean.roaster),
          InfoRow(label: "원산지", value: bean.country, groups: BeanOptions.countries),
-         InfoRow(label: "산지 / 재배지", value: bean.region),
+         InfoRow(label: "지역", value: bean.region),
          InfoRow(label: "농장", value: bean.farm),
          InfoRow(label: "고도", value: bean.altitude, rounded: true),
          InfoRow(label: "품종", value: bean.variety, groups: BeanOptions.varieties),
@@ -46,13 +47,14 @@ struct BeanDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.s24) {
                 header
-                if !infoRows.isEmpty || bean.pageURL != nil { infobox }
+                recipes
                 if !bean.memo.isEmpty {
                     card("메모") {
                         Text(bean.memo.memoAttributed).lineSpacing(4).textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(Theme.s16)
                     }
                 }
+                if !infoRows.isEmpty || bean.pageURL != nil { infobox }
                 brewsCard
             }
             .padding(pad)
@@ -124,6 +126,37 @@ struct BeanDetailView: View {
         #endif
     }
 
+    // MARK: 레시피
+
+    /// 레시피가 있는 서빙, ICED 먼저 (웹 Recipes와 같음)
+    private var servings: [Bool] { [true, false].filter { !bean.recipeCards(iced: $0).isEmpty } }
+
+    @ViewBuilder private var recipes: some View {
+        let list = servings
+        if let first = list.first {
+            let iced = serving.flatMap { list.contains($0) ? $0 : nil } ?? first
+            VStack(alignment: .leading, spacing: Theme.s12) {
+                HStack(spacing: Theme.s8) {
+                    ForEach(list, id: \.self) { s in
+                        let on = s == iced, color = s ? Color.iced : Color.hot
+                        Button { serving = s } label: {
+                            Text(s ? "ICED" : "HOT").font(.subheadline.weight(.bold))
+                                .padding(.horizontal, 18).padding(.vertical, 7)
+                                .background(on ? color.opacity(0.25) : Color.card, in: .capsule)
+                                .overlay(Capsule().strokeBorder(on ? color : Color.hairline))
+                                .foregroundStyle(Color.ink)
+                                .contentShape(.capsule)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier(s ? "servingICED" : "servingHOT")
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+                ForEach(bean.recipeCards(iced: iced), id: \.uuid) { BeanRecipeCard(first: $0) }
+            }
+        }
+    }
+
     // MARK: 카드
 
     /// cardTint 헤더 바 + 본문
@@ -186,33 +219,7 @@ struct BeanDetailView: View {
                 #endif
         } content: {
             VStack(alignment: .leading, spacing: 0) {
-                // 서빙(HOT/ICED) × 변형별 기준 레시피 → 추출 카드(드리퍼는 카드 위에서 고름)
-                ForEach([false, true], id: \.self) { iced in
-                    ForEach(Array(bean.recipeCards(iced: iced).enumerated()), id: \.element.uuid) { index, fav in
-                        let others = bean.dripperSiblings(of: fav).count - 1
-                        NavigationLink { DripperBrewCard(brew: fav) } label: {
-                            HStack(spacing: Theme.s12) {
-                                Image(systemName: "timer").foregroundStyle(Color.brand)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack(spacing: 4) {
-                                        if fav.isFavorite { Image(systemName: "star.fill").font(.caption).foregroundStyle(Color.cherry) }
-                                        Text("\(fav.methodVariantLabel)\(others > 0 ? " 외 \(others)" : "") · \(fav.isFavorite ? "기준 레시피" : "최근 기록")").font(.headline)
-                                        ServingChip(brew: fav)
-                                    }
-                                    Text(fav.conditionLine).font(.caption).foregroundStyle(Color.muted)
-                                        .fontDesign(.rounded).monospacedDigit().lineLimit(1)
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(Color.muted)
-                            }
-                            .padding(.horizontal, Theme.s12).padding(.vertical, 10)
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier((iced ? "openBrewCardIced" : "openBrewCard") + (index == 0 ? "" : "-\(fav.methodVariantLabel)"))
-                        Divider().overlay(Color.hairline)
-                    }
-                }
+                // 기준 레시피는 위 레시피 카드에서 보고, 여기는 마셔 본 기록 전체
                 if brews.isEmpty {
                     Text("아직 기록이 없습니다").font(.subheadline).foregroundStyle(Color.muted).padding(Theme.s12)
                 } else {

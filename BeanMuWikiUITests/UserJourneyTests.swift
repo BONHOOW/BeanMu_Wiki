@@ -253,6 +253,9 @@ final class UserJourneyTests: XCTestCase {
         let row = element(containing: "에티오피아 예가체프 G1")
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.tap()
+        let hot = app.buttons["servingHOT"]   // 원두 문서는 ICED 탭이 먼저 열린다(2026-12-03 웹과 맞춤)
+        XCTAssertTrue(hot.waitForExistence(timeout: 3))
+        hot.tap()
         let open = app.descendants(matching: .any).matching(identifier: "openBrewCard").firstMatch
         scrollTo(open)
         open.tap()

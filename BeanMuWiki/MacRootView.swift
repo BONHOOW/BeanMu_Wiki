@@ -5,7 +5,7 @@ import AppKit
 
 /// Mac 루트: 사이드바(색인) · 목록 · 문서 3열. 사이드바가 필터, 가운데가 결과, 오른쪽이 선택한 원두 문서/추출 카드.
 struct MacRootView: View {
-    enum SidebarItem: Hashable { case beans, recipes(Bool?), kind(Bool), roaster(String), country(String) }
+    enum SidebarItem: Hashable { case beans, recipes(Bool?), kind(Bool), roaster(String), country(String), roast(String) }
 
     @Environment(\.modelContext) private var context
     @Environment(\.openSettings) private var openSettings
@@ -25,6 +25,7 @@ struct MacRootView: View {
         case .kind(let blend): beans.filter { $0.isBlend == blend }
         case .roaster(let name): beans.filter { $0.roaster == name }
         case .country(let name): beans.filter { $0.countryParts.contains(name) }   // 블렌드는 구성 산지마다 포함
+        case .roast(let name): beans.filter { $0.roastLevel == name }
         default: beans
         }
     }
@@ -36,6 +37,7 @@ struct MacRootView: View {
         case .kind(let blend): blend ? "블렌드" : "싱글 오리진"
         case .roaster(let name): name
         case .country(let name): flagged(name)
+        case .roast(let name): name
         }
     }
     /// 이름별 원두 수, 많은 순 → 이름 순
@@ -89,8 +91,8 @@ struct MacRootView: View {
             Section("라이브러리") {
                 Label("전체 원두", systemImage: "cup.and.saucer").badge(beans.count).tag(SidebarItem.beans)
                 Label("레시피", systemImage: "timer").badge(recipeCount(nil)).tag(SidebarItem.recipes(nil))
-                child(Label("HOT", systemImage: "flame").badge(recipeCount(false))).tag(SidebarItem.recipes(false))
                 child(Label("ICED", systemImage: "snowflake").badge(recipeCount(true))).tag(SidebarItem.recipes(true))
+                child(Label("HOT", systemImage: "flame").badge(recipeCount(false))).tag(SidebarItem.recipes(false))
             }
             // 원두 색인: 유형 · 로스터리 · 원산지를 소제목 아래 들여쓰기 (전체 원두의 필터)
             Section("원두 색인") {
@@ -106,6 +108,12 @@ struct MacRootView: View {
                 if !countries.isEmpty {
                     caption("원산지")
                     ForEach(countries, id: \.name) { c in child(Text(flagged(c.name)).badge(c.count)).tag(SidebarItem.country(c.name)) }
+                }
+                // 배전도: 라이트 → 베리 다크 순, 원두가 있는 단계만 (웹 사이드바와 같음)
+                let levels = BeanOptions.roastLevels.flatMap(\.options).map(\.name).map { level in (name: level, count: beans.filter { $0.roastLevel == level }.count) }.filter { $0.count > 0 }
+                if !levels.isEmpty {
+                    caption("배전도")
+                    ForEach(levels, id: \.name) { l in child(Text(l.name).badge(l.count)).tag(SidebarItem.roast(l.name)) }
                 }
             }
         }
@@ -151,7 +159,7 @@ struct MacRootView: View {
                 .navigationSplitViewColumnWidth(min: 300, ideal: 360, max: 480)
         } else {
             BeanListColumn(beans: filteredBeans, selection: $bean, search: search)
-                .searchable(text: $search, prompt: "원두, 로스터리, 산지")
+                .searchable(text: $search, prompt: "원두, 로스터리, 원산지, 가공, 컵노트")
                 .navigationTitle(title)
                 .navigationSubtitle("\(filteredBeans.count)개 원두")
                 .overlay {
@@ -162,6 +170,7 @@ struct MacRootView: View {
                 }
                 .toolbar {
                     ToolbarItemGroup(placement: .primaryAction) {
+                        SortMenu()
                         Button("AI로 만들기", systemImage: "sparkles") { AIJob.shared.open = true }
                             .help("판매 페이지 링크·사진으로 AI 레시피 만들기")
                         Button("가져오기", systemImage: "doc.on.clipboard") { importClipboard() }

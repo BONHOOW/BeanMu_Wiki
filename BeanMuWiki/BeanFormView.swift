@@ -30,12 +30,12 @@ struct BeanFormView: View {
                         Text("블렌드").tag(true)
                     }
                     .pickerStyle(.segmented).accessibilityIdentifier("beanTypePicker")
-                    OptionPickerRow(title: "로스팅 포인트", value: $bean.roastLevel, groups: BeanOptions.roastLevels, id: "roast", ownColor: true)
+                    OptionPickerRow(title: "배전도", value: $bean.roastLevel, groups: BeanOptions.roastLevels, id: "roast", ownColor: true)
                     field("판매 페이지 URL", $bean.url, prompt: "https://").urlField()
                 }
                 Section {
                     OptionPickerRow(title: bean.isBlend ? "구성 산지" : "원산지 (국가)", value: $bean.country, groups: BeanOptions.countries, id: "country")
-                    field("산지 / 재배지", $bean.region, prompt: "예: 예가체프 코체레")
+                    field("지역", $bean.region, prompt: "예: 예가체프 코체레")
                     field("농장", $bean.farm, prompt: "예: 바나코 워시드 스테이션")
                     #if os(macOS)
                     field("고도", $bean.altitude, prompt: "예: 1,900~2,100m")

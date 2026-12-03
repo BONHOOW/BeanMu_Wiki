@@ -336,10 +336,11 @@ struct BeanImport: Decodable {
         return s.isEmpty ? name : s
     }
 
-    /// 같은 이름의 원두가 있으면 기록만 추가(모드 B), 없으면 새 원두 생성(모드 A). 반환: 대상 원두
+    /// 같은 이름의 원두가 있으면 그 원두에 기록 추가, 없으면 새 원두 생성. 반환: 대상 원두
     /// 이름·로스터리는 띄어쓰기·대소문자만 달라도 기존 표기로 맞춘다(웹 alignImport와 같음).
-    /// `regenerate`(AI로 만들기 — 항상 새 설계): 기존 원두면 정보도 갱신하고, 같은 서빙 × 드리퍼 × 변형의 ★ 중
-    /// 아직 마셔 보지 않은(평점 0) 레시피는 지운다. 평점을 준 기록은 남기고 ★만 옮긴다. 붙여넣기(모드 B 보정 기록)는 그대로 쌓는다.
+    /// `regenerate`(AI로 만들기·붙여넣기 — 웹 mergeImport와 같은 규칙, 2026-12-03부터 붙여넣기도): 기존 원두면 정보도 갱신하고,
+    /// 같은 서빙 × 드리퍼 × 변형의 ★ 중 아직 마셔 보지 않은(평점 0) 레시피는 지운다. 평점을 준 기록은 남기고 ★만 옮긴다.
+    /// false(기록만 쌓기)는 테스트에서만 쓴다.
     @discardableResult
     func apply(to context: ModelContext, existing: [Bean], regenerate: Bool = false) -> Bean {
         let loose = { (s: String) in Self.stripTags(s).filter { !$0.isWhitespace }.lowercased() }   // 머리표 붙은 채 저장된 원두도 같은 원두로

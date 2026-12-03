@@ -20,7 +20,7 @@ struct BeanListView: View {
                 .navigationSubtitle(engine?.statusLine ?? "")          // 자동 동기화 상태가 보이게
                 .refreshable { await engine?.syncNow() }                // 당겨서 지금 동기화
                 #endif
-                .searchable(text: $search, prompt: "원두, 로스터리, 산지")
+                .searchable(text: $search, prompt: "원두, 로스터리, 원산지, 가공, 컵노트")
                 #if DEBUG
                 .task { if CommandLine.arguments.contains("-debugOpen") { selection = debugBean(in: beans) } }
                 #endif
@@ -31,6 +31,7 @@ struct BeanListView: View {
                     }
                 }
                 .toolbar {
+                    SortMenu()
                     Button("설정", systemImage: "gearshape") { showingSettings = true }
                         .accessibilityIdentifier("settingsButton")
                     Button("AI로 만들기", systemImage: "sparkles") { AIJob.shared.open = true }
@@ -65,7 +66,7 @@ struct BeanListView: View {
     }
 }
 
-/// 원두 목록 열. `beans`는 이미 사이드바 필터가 적용된 배열, `search`는 이름·로스터리·산지 검색.
+/// 원두 목록 열. `beans`는 이미 사이드바 필터가 적용된 배열, `search`는 이름·로스터리·원산지·지역·가공·컵노트 검색(웹과 같음).
 /// iOS는 카드 행, macOS는 기본 선택 하이라이트가 있는 평행. 삭제: 컨텍스트 메뉴·⌫(확인 후), iOS 스와이프(즉시).
 struct BeanListColumn: View {
     let beans: [Bean]
@@ -73,12 +74,13 @@ struct BeanListColumn: View {
     var search = ""
     @Environment(\.modelContext) private var context
     @State private var pendingDelete: Bean?
+    @AppStorage("beanSort") private var sort = BeanSort.recent
 
     private var filtered: [Bean] {
-        guard !search.isEmpty else { return beans }
-        return beans.filter { bean in
-            [bean.name, bean.roaster, bean.country, bean.region].contains { $0.localizedStandardContains(search) }
+        let found = search.isEmpty ? beans : beans.filter { bean in
+            ([bean.name, bean.roaster, bean.country, bean.region, bean.process] + bean.cupNotes).contains { $0.localizedStandardContains(search) }
         }
+        return sort.apply(found)
     }
 
     /// 싱글 오리진 / 블렌드 섹션. 비어 있는 섹션은 숨긴다 (Mac 사이드바에서 유형을 고르면 한 섹션만 남는다)
@@ -204,6 +206,27 @@ extension View {
     }
 }
 
+/// 원두 목록 정렬 — 웹 sortBeans와 같은 두 가지. 기기마다 기억(@AppStorage "beanSort"), 기본 최신순
+enum BeanSort: String, CaseIterable {
+    case recent, name
+    var label: String { self == .recent ? "최신순" : "이름순" }
+    func apply(_ beans: [Bean]) -> [Bean] {
+        let ko = Locale(identifier: "ko_KR")
+        return self == .name ? beans.sorted { $0.name.compare($1.name, locale: ko) == .orderedAscending } : beans.sorted { $0.createdAt > $1.createdAt }
+    }
+}
+
+/// 툴바 정렬 메뉴 (iOS 원두 탭·Mac 원두 열)
+struct SortMenu: View {
+    @AppStorage("beanSort") private var sort = BeanSort.recent
+    var body: some View {
+        Menu("정렬", systemImage: "arrow.up.arrow.down") {
+            Picker("정렬", selection: $sort) { ForEach(BeanSort.allCases, id: \.self) { Text($0.label).tag($0) } }
+        }
+        .accessibilityIdentifier("sortMenu")
+    }
+}
+
 /// 클립보드의 ChatGPT Import JSON → 원두 (실패 시 사용자용 문구)
 enum ClipboardImport {
     struct Failure: Error { let message: String }
@@ -213,7 +236,8 @@ enum ClipboardImport {
         var text = pasteboardString ?? ""
         if text.isEmpty { text = pasteboardString ?? "" }
         do {
-            return .success(try BeanImport.parse(text).apply(to: context, existing: existing))
+            // 같은 이름 원두면 정보를 새로 고치고 같은 자리 ★를 바꾼다(웹 가져오기·AI로 만들기와 같은 규칙, 2026-12-03 맞춤)
+            return .success(try BeanImport.parse(text).apply(to: context, existing: existing, regenerate: true))
         } catch {
             return .failure(Failure(message: "ChatGPT가 출력한 json 블록 전체를 복사했는지 확인하세요.\n\n\(error.localizedDescription)\n\n받은 내용 \(text.count)자: \(text.prefix(80))"))
         }
