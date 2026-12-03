@@ -98,6 +98,19 @@ export function Guide() {
           드리퍼만 다르면 "칼리타로", "V60만"처럼 말하면 그 조합만 설계합니다.
         </p>
       </div>
+
+      <div className="card">
+        <h3 className="cardtitle">맥 앱 (선택)</h3>
+        <p className="small" style={{ margin: '0 0 8px' }}>
+          타이머·추출 기록·사진이 있는 맥 앱입니다. 같은 Google 계정으로 로그인하면 이 웹과 원두·레시피가 맞춰집니다. macOS 26 이상.
+        </p>
+        <ol className="small steps-guide" style={{ margin: '0 0 12px' }}>
+          <li>아래에서 <b>BeanMuWiki.dmg</b>를 받아 열고, BeanMuWiki를 <b>응용 프로그램</b> 폴더로 끌어 놓습니다(다운로드 폴더에서 바로 열면 자동 업데이트가 안 될 수 있음).</li>
+          <li>처음 한 번은 "확인되지 않은 개발자" 경고가 뜹니다 → <b>시스템 설정 › 개인정보 보호 및 보안</b> 아래쪽의 <b>그래도 열기</b>.</li>
+          <li>그 뒤로는 새 버전이 나오면 앱이 알려 주고 스스로 바꿉니다(메뉴 <b>BeanMuWiki › 업데이트 확인…</b>).</li>
+        </ol>
+        <a className="button" href="https://github.com/BONHOOW/BeanMu_Wiki/releases/latest/download/BeanMuWiki.dmg">맥 앱 받기 (DMG)</a>
+      </div>
     </section>
   )
 }
