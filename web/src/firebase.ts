@@ -83,18 +83,26 @@ async function refreshCount(uid: string) {
   await setDoc(doc(db, 'members', uid), { beanCount: n, updatedAt: serverTimestamp() }, { merge: true })
 }
 
-/** 원두 여러 개 저장 (배치 500개 한도라 나눠서) */
-export async function saveBeans(uid: string, beans: Bean[]) {
+/** 지운 원두·기록 표시. 앱(맥·iOS)이 동기화 때 읽어 같은 것을 지운다 — 없으면 앱이 되살려 다시 올림 (Sync/FirestoreSync.swift) */
+const tombstone = (uid: string, id: string) => doc(db, 'members', uid, 'tombstones', id)
+const stone = (kind: 'bean' | 'brew') => ({ kind, deletedAt: new Date().toISOString() })
+
+/** 원두 여러 개 저장 (배치 500개 한도라 나눠서). goneBrews = 이번 저장으로 빠진 기록 uuid */
+export async function saveBeans(uid: string, beans: Bean[], goneBrews: string[] = []) {
   for (let i = 0; i < beans.length; i += 400) {
     const batch = writeBatch(db)
     for (const b of beans.slice(i, i + 400)) batch.set(doc(beansCol(uid), b.id), b)
+    if (i === 0) for (const id of goneBrews) batch.set(tombstone(uid, id), stone('brew'))
     await batch.commit()
   }
   await refreshCount(uid)
 }
 
 export async function deleteBean(uid: string, id: string) {
-  await deleteDoc(doc(beansCol(uid), id))
+  const batch = writeBatch(db)
+  batch.delete(doc(beansCol(uid), id))
+  batch.set(tombstone(uid, id), stone('bean'))
+  await batch.commit()
   await refreshCount(uid)
 }
 

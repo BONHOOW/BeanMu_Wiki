@@ -112,7 +112,7 @@ export function ImportDialog({ user, beans, onClose, onDone }: {
   const save = (raw: Parsed) => run(async () => {
     const [existing, imp] = alignImport(beans, raw)
     const bean = mergeImport(existing, imp)
-    await saveBeans(user.uid, [bean])
+    await saveBeans(user.uid, [bean], existing?.brews.filter((o) => !bean.brews.some((n) => n.uuid === o.uuid)).map((o) => o.uuid))
     if (ai.job?.draft?.imp === raw) setAi({ job: null })
     return { text: `${existing ? '갱신' : '추가'}: ${imp.bean.name} (레시피 ${imp.brews.length}개)`, href: `#/m/${user.uid}/b/${bean.id}` }
   })

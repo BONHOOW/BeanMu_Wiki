@@ -18,6 +18,7 @@
 - **디자인** — `Theme.swift` 한 파일의 토큰(크림 캔버스·카드·헤어라인, 숲색 브랜드, 체리 ★, HOT 앰버 / ICED 틸, 반지름 8·12·16, 간격 4~32)을 iPhone·Mac이 함께 씁니다. 원두 문서는 위키 인포박스 형태, 기록 폼은 맨 위에 `1:16 · 92℃ · 2:45` 숫자 헤더, 플레이버 피커는 카테고리 탭. 라이트·다크 모두 지원. 방향 문서는 `docs/DESIGN_DIRECTION.md`.
 - **JSON 백업** — 설정(톱니)에서 원두·기록 전체를 JSON 파일로 내보내고(AirDrop·공유 가능) 다시 가져옵니다. 가져오기는 항목별로 더 최근에 수정된 쪽을 남기고, 삭제도 기기 간에 전파됩니다(사진 제외).
 - **Google Drive 자동 동기화 (iPhone ↔ Mac)** — 설정에서 Google 계정으로 로그인하면 원두·기록·사진이 그 계정의 Drive 앱 데이터 영역(사용자에게 보이지 않는 공간)에 저장되고, 다른 기기에서 같은 계정으로 로그인하면 자동으로 맞춰집니다. 저장 후 5초, 앱을 앞으로 가져올 때, 지금 동기화 버튼에서 실행되며 항목별로 더 최근 수정본이 남습니다. 외부 SDK 없이 OAuth PKCE + Drive REST만 씁니다.
+- **웹 빈무위키와 연동** — 같은 Google 계정이 웹 빈무위키에 초대돼 있으면 원두·기록이 웹(Firestore `members/{uid}/beans`)과도 맞춰집니다. 동기화 때마다 웹 변경을 받아 같은 규칙(항목별 최근 수정본, 삭제 표시)으로 합친 뒤, 웹과 다른 원두만 올립니다. 웹에서 바꾼 내용은 앱을 앞으로 가져오거나 저장·수동 동기화할 때 들어오고, 앱에서 바꾼 내용은 웹에 바로 보입니다. 사진은 웹에 올리지 않습니다(Drive만).
 
 데이터는 기기 안(SwiftData)에 저장되고, Google 동기화는 선택입니다. 로그인하지 않으면 네트워크를 쓰지 않습니다.
 
@@ -117,6 +118,7 @@ BeanMuWiki/
   Sync/GoogleAuth.swift    Google OAuth PKCE 로그인·토큰 갱신 (ASWebAuthenticationSession, SDK 없음)
   Sync/DriveClient.swift   Drive appDataFolder REST (목록·다운로드·업로드)
   Sync/SyncEngine.swift    동기화 엔진 (저장 후 디바운스·포그라운드·수동, LWW 병합, 사진 파일)
+  Sync/FirestoreSync.swift 웹(Firestore) 연동 — 웹 문서 ↔ 스냅샷 변환, 받아 병합·다른 원두만 올림(그사이 웹 변경 시 다시)
   Sync/Keychain.swift      토큰 저장
 BeanMuWikiTests/        단위 테스트
 BeanMuWikiUITests/      UI 테스트

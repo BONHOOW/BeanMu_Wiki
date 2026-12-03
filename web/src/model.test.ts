@@ -54,6 +54,17 @@ describe('mergeImport', () => {
     expect(iced).toHaveLength(1)
     expect(dripperSiblings(again, iced[0]).map((b) => b.method)).toEqual(['V60', 'V60 NEO', 'V60 NEO 스위치'])
   })
+  it('keeps rated favorites as plain records like the app, stamps brews for sync', () => {
+    const first = mergeImport(undefined, parseImport(example))
+    const rated = { ...first, brews: first.brews.map((b, i) => (i === 0 ? { ...b, rating: 4 } : b)) }
+    const again = mergeImport(rated, parseImport(example))
+    expect(again.brews).toHaveLength(7)
+    const kept = again.brews.find((b) => b.uuid === rated.brews[0].uuid)
+    expect(kept?.isFavorite).toBe(false)
+    expect(kept?.updatedAt).toBeTruthy()
+    expect(again.brews.every((b) => b.updatedAt)).toBe(true)
+    expect(first.createdAt).toBeTruthy()
+  })
 })
 
 describe('alignImport', () => {

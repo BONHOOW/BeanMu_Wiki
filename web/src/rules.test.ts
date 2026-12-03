@@ -36,6 +36,12 @@ describe('firestore.rules', () => {
     await assertFails(deleteDoc(doc(friend(), 'members/admin/beans/b1')))
     await assertFails(setDoc(doc(stranger(), 'members/stranger'), { name: 's' }))
   })
+  it('tombstones: only the owner reads and writes', async () => {
+    await assertSucceeds(setDoc(doc(friend(), 'members/friend/tombstones/t1'), { kind: 'bean', deletedAt: 'x' }))
+    await assertSucceeds(getDoc(doc(friend(), 'members/friend/tombstones/t1')))
+    await assertFails(getDoc(doc(admin(), 'members/friend/tombstones/t1')))
+    await assertFails(setDoc(doc(friend(), 'members/admin/tombstones/t2'), { kind: 'bean', deletedAt: 'x' }))
+  })
   it('allowlist: admin writes, users read only their own entry', async () => {
     await assertSucceeds(setDoc(doc(admin(), 'allowlist/new@gmail.com'), {}))
     await assertFails(setDoc(doc(friend(), 'allowlist/me2@gmail.com'), {}))

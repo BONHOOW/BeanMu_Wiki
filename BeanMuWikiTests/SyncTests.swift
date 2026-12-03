@@ -144,6 +144,45 @@ struct SyncTests {
         report = MergeReport(); report.brewsDeleted = 1
         #expect(report.summary == "기록 1개 삭제")
     }
+
+    /// 웹(Firestore) 문서 ↔ 로컬: 올린 문서를 다시 읽으면 같은 값(같으면 다시 올리지 않음), 빈 숫자는 null
+    @Test func firestoreRoundTrip() throws {
+        let a = try makeContainer(); let ctx = a.mainContext
+        let bean = Bean(name: "Kenya AA"); bean.cupNotes = ["자몽"]; ctx.insert(bean)
+        let hot = Brew(); hot.date = t0; hot.doseGrams = 15.5; hot.waterTempC = 93; hot.rating = 4
+        hot.steps = [PourStep(atSeconds: 0, grams: 45, note: "블룸")]; ctx.insert(hot); hot.bean = bean
+        let json = try JSONSerialization.jsonObject(with: try Snapshot.make(from: ctx).encoded()) as! [String: Any]
+        let local = FirestoreSync.webShape((json["beans"] as! [[String: Any]])[0])
+        // REST 값으로 갔다가 돌아옴 (JSON 텍스트를 거쳐 실제 응답처럼)
+        let wire = try JSONSerialization.jsonObject(with: JSONSerialization.data(withJSONObject: FirestoreSync.value(local)))
+        let back = FirestoreSync.plain(wire) as! [String: Any]
+        #expect(NSDictionary(dictionary: back).isEqual(to: local))
+        let brew = (back["brews"] as! [[String: Any]])[0]
+        #expect(brew["iceGrams"] is NSNull && brew["doseGrams"] as? Double == 15.5 && back["id"] as? String == bean.uuid.uuidString)
+        let dto = try FirestoreSync.beanDTO(back)
+        #expect(dto.uuid == bean.uuid && dto.name == "Kenya AA" && dto.brews.first?.steps == hot.steps && dto.brews.first?.rating == 4)
+    }
+
+    /// 2026-12 이전 웹 문서(기록 updatedAt·createdAt 없음): 로컬 기록은 그대로, 웹에만 있는 기록은 들어옴, 웹 삭제 표시는 반영
+    @Test func firestoreLegacyWebDocMerge() throws {
+        let a = try makeContainer(); let ctx = a.mainContext
+        let bean = Bean(name: "A"); bean.updatedAt = t0; ctx.insert(bean)
+        let mine = Brew(); mine.notes = "앱에서 고침"; mine.updatedAt = t0; ctx.insert(mine); mine.bean = bean
+        let doomed = Brew(); doomed.updatedAt = t0; ctx.insert(doomed); doomed.bean = bean
+        try ctx.save()
+        func brew(_ id: UUID, _ notes: String) -> [String: Any] {
+            ["uuid": id.uuidString, "date": "2026-11-20T16:22:00.000Z", "method": "V60", "isIced": false, "doseGrams": NSNull(), "waterGrams": 240,
+             "iceGrams": NSNull(), "waterTempC": 92.0, "grind": "", "time": "", "notes": notes, "variant": "", "isFavorite": true, "rating": 0, "steps": [] as [Any]]
+        }
+        let web: [String: Any] = ["id": bean.uuid.uuidString, "name": "A", "roaster": "", "country": "", "region": "", "farm": "", "altitude": "",
+                                  "variety": "", "process": "", "roastLevel": "", "url": "", "memo": "", "cupNotes": [] as [Any], "isBlend": false,
+                                  "updatedAt": "2020-01-01T00:00:00.000Z", "brews": [brew(mine.uuid, "옛 내용"), brew(UUID(), "웹에서 만듦")]]
+        let stone = Snapshot.TombstoneDTO(uuid: doomed.uuid, kind: "brew", deletedAt: t0.addingTimeInterval(10))
+        _ = try Snapshot(device: "Web", beans: [try FirestoreSync.beanDTO(web)], tombstones: [stone]).merge(into: ctx)
+        #expect(mine.notes == "앱에서 고침")
+        #expect(bean.brews.count == 2 && bean.brews.contains { $0.notes == "웹에서 만듦" && $0.waterTempC == 92 })
+        #expect(!bean.brews.contains { $0.uuid == doomed.uuid })
+    }
 }
 
 /// 스냅샷 인코딩 정밀도(밀리초) 안에서 같은 시각

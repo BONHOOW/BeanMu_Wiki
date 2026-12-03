@@ -20,6 +20,10 @@ service cloud.firestore {
         allow read: if invited();
         allow write: if invited() && request.auth.uid == uid;
       }
+      // 지운 원두·기록 표시(앱 동기화용) — 본인만
+      match /tombstones/{id} {
+        allow read, write: if invited() && request.auth.uid == uid;
+      }
     }
     // AI 하루 사용 횟수(팀 공용, 날짜별 문서) — 초대된 사람이 1씩만 올림
     match /usage/{day} {

@@ -18,6 +18,8 @@ export interface Brew {
   isFavorite: boolean
   rating: number
   steps: Step[]
+  /** 앱과 동기화(기록별 LWW)용. 2026-12 이전 웹 문서엔 없음 → 앱은 date로 봄 */
+  updatedAt?: string
 }
 export interface Bean {
   id: string
@@ -35,6 +37,7 @@ export interface Bean {
   cupNotes: string[]
   isBlend: boolean
   updatedAt: string
+  createdAt?: string
   brews: Brew[]
 }
 
@@ -132,7 +135,7 @@ export function parseImport(text: string): ImportResult {
       }))
     const temp = num(d.waterTempC)
     return {
-      uuid: uuid(), date: now(),
+      uuid: uuid(), date: now(), updatedAt: now(),
       method: method ? canonicalMethod(method) : BREW_METHODS[0],
       isIced,
       doseGrams: num(d.doseGrams),
@@ -161,15 +164,21 @@ export function alignImport(beans: Bean[], imp: ImportResult): [Bean | undefined
 const sameSlot = (a: Brew, b: Brew) => a.isIced === b.isIced && a.method === b.method && a.variant === b.variant
 
 /**
- * 가져오기 결과를 내 원두에 합친다. 같은 이름 원두가 있으면 정보를 갱신하고,
- * 들어온 ★레시피는 같은 서빙 × 드리퍼 × 변형의 기존 ★를 교체한다(앱은 계속 쌓여 중복됨).
+ * 가져오기 결과를 내 원두에 합친다. 같은 이름 원두가 있으면 정보를 갱신하고, 들어온 ★레시피는
+ * 같은 서빙 × 드리퍼 × 변형의 기존 ★를 대신한다 — 앱 regenerate와 같게 평점 0인 ★는 지우고, 평점 준 기록은 ★만 뗀다.
  */
 export function mergeImport(existing: Bean | undefined, imp: ImportResult): Bean {
-  const base: Bean = existing ?? { id: uuid(), updatedAt: now(), brews: [], ...imp.bean }
+  const base: Bean = existing ?? { id: uuid(), createdAt: now(), updatedAt: now(), brews: [], ...imp.bean }
   const info = Object.fromEntries(Object.entries(imp.bean).filter(([, v]) => (Array.isArray(v) ? v.length : v !== '')))
   let brews = [...base.brews]
   for (const nb of imp.brews) {
-    if (nb.isFavorite) brews = brews.filter((o) => !(o.isFavorite && sameSlot(o, nb)))
+    if (nb.isFavorite) {
+      brews = brews.flatMap((o) => {
+        if (!(o.isFavorite && sameSlot(o, nb))) return [o]
+        if (o.rating) return [{ ...o, isFavorite: false, updatedAt: now() }]
+        return []
+      })
+    }
     brews.push(nb)
   }
   return { ...base, ...info, isBlend: imp.bean.isBlend || (existing?.isBlend ?? false), brews, updatedAt: now() }
@@ -185,9 +194,10 @@ export function parseSnapshot(text: string): Bean[] {
     name: str(b.name), roaster: str(b.roaster), country: str(b.country), region: str(b.region), farm: str(b.farm),
     altitude: str(b.altitude), variety: str(b.variety), process: str(b.process), roastLevel: str(b.roastLevel),
     url: str(b.url), memo: str(b.memo), cupNotes: (b.cupNotes ?? []).map(str), isBlend: b.isBlend === true,
-    updatedAt: str(b.updatedAt) || now(),
+    updatedAt: str(b.updatedAt) || now(), createdAt: str(b.createdAt) || str(b.updatedAt) || now(),
     brews: (b.brews ?? []).map((r: any): Brew => ({
-      uuid: str(r.uuid) || uuid(), date: str(r.date) || now(), method: str(r.method), isIced: r.isIced === true,
+      uuid: str(r.uuid) || uuid(), date: str(r.date) || now(), updatedAt: str(r.updatedAt) || str(r.date) || now(),
+      method: str(r.method), isIced: r.isIced === true,
       doseGrams: num(r.doseGrams), waterGrams: num(r.waterGrams), iceGrams: num(r.iceGrams), waterTempC: num(r.waterTempC),
       grind: str(r.grind), time: str(r.time), notes: str(r.notes), variant: str(r.variant),
       isFavorite: r.isFavorite === true, rating: num(r.rating) ?? 0,

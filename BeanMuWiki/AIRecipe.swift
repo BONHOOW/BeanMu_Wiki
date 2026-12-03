@@ -22,13 +22,13 @@ enum AIRecipe {
 
     struct Generated { let text: String; let model: String; let pageRead: Bool? }
     struct Failure: LocalizedError { let message: String; var errorDescription: String? { message } }
-    private struct HTTPFailure: Error { let status: Int; let body: String }
-    private struct Config: Decodable { let apiKey: String; let projectId: String }
+    struct HTTPFailure: Error { let status: Int; let body: String }
+    struct Config: Decodable { let apiKey: String; let projectId: String }
 
     private static var config: Config?
-    private static var firebase: (token: String, expires: Date)?
+    private static var firebase: (token: String, uid: String, expires: Date)?
 
-    private static func loadConfig() async throws -> Config {
+    static func loadConfig() async throws -> Config {
         if let config { return config }
         let c = try JSONDecoder().decode(Config.self, from: try await get(site.appending(path: "__/firebase/init.json")))
         config = c
@@ -170,11 +170,20 @@ enum AIRecipe {
         _ = try await send(req)
     }
 
+    /// 로그아웃·계정 변경 시 — 남은 토큰으로 이전 계정에 쓰지 않게
+    static func forgetFirebase() { firebase = nil }
+
+    /// Firebase ID 토큰과 uid(웹 members/{uid}) — Firestore 동기화용
+    static func firebaseUser(_ auth: GoogleAuth) async throws -> (token: String, uid: String) {
+        let token = try await firebaseToken(auth, try await loadConfig())
+        return (token, firebase?.uid ?? "")
+    }
+
     /// 앱의 Google 액세스 토큰으로 Firebase Auth 로그인 → Firebase ID 토큰(1시간). 웹과 같은 사용자(같은 이메일)로 규칙이 적용된다
     private static func firebaseToken(_ auth: GoogleAuth, _ cfg: Config) async throws -> String {
         if let firebase, firebase.expires > .now.addingTimeInterval(60) { return firebase.token }
         guard auth.isSignedIn else { throw Failure(message: "설정에서 Google 로그인을 하면 만들 수 있습니다.") }
-        struct Res: Decodable { var idToken: String; var expiresIn: String }
+        struct Res: Decodable { var idToken: String; var localId: String; var expiresIn: String }
         let access = try await auth.validAccessToken()
         var req = URLRequest(url: URL(string: "https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=\(cfg.apiKey)")!)
         req.httpMethod = "POST"
@@ -184,7 +193,7 @@ enum AIRecipe {
         ] as [String: Any])
         do {
             let r = try JSONDecoder().decode(Res.self, from: try await send(req))
-            firebase = (r.idToken, .now.addingTimeInterval(Double(r.expiresIn) ?? 3600))
+            firebase = (r.idToken, r.localId, .now.addingTimeInterval(Double(r.expiresIn) ?? 3600))
             return r.idToken
         } catch let e as HTTPFailure where e.body.contains("INVALID_IDP_RESPONSE") {
             throw Failure(message: "웹 빈무위키 로그인에 이 앱이 아직 허용되지 않았습니다 (관리자: Firebase 콘솔 › Authentication › Google › 외부 프로젝트 클라이언트 ID 허용 목록).")
@@ -197,7 +206,7 @@ enum AIRecipe {
         try await send(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
     }
 
-    private static func send(_ req: URLRequest) async throws -> Data {
+    static func send(_ req: URLRequest) async throws -> Data {
         let (data, response) = try await URLSession.shared.data(for: req)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else { throw HTTPFailure(status: status, body: String(decoding: data.prefix(300), as: UTF8.self)) }

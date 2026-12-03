@@ -8,7 +8,7 @@ import AppKit
 import UIKit
 #endif
 
-/// Drive appDataFolder의 beanmuwiki.json(스냅샷) + photo-<uuid>.jpg 와 로컬 저장소를 맞춘다.
+/// Drive appDataFolder의 beanmuwiki.json(스냅샷) + photo-<uuid>.jpg, 그리고 웹(Firestore, FirestoreSync)과 로컬 저장소를 맞춘다.
 /// 저장 후 5초 디바운스, 포그라운드 진입, 수동 버튼에서 실행. 한 번에 하나만.
 @Observable final class SyncEngine {
     enum State: Equatable { case notConfigured, signedOut, idle, syncing, error(String) }
@@ -89,6 +89,7 @@ import UIKit
 
     func signOut() async {
         await auth.signOut()
+        AIRecipe.forgetFirebase()
         lastSyncAt = nil; remoteModifiedTime = nil
         state = .signedOut
     }
@@ -100,9 +101,30 @@ import UIKit
         set { UserDefaults.standard.set(newValue, forKey: "sync.pendingUpload") }
     }
 
+    /// 웹(Firestore)에서 받아 병합 → 드라이브 → 병합 결과 중 웹과 다른 원두를 웹에 올림.
+    /// 웹 연동이 실패해도(초대 안 된 계정 등) 드라이브 동기화는 하고 오류만 알린다
+    private func sync(retry: Bool) async throws {
+        var web: FirestoreSync.Remote?, webError: Error?
+        do {
+            web = try await FirestoreSync.pull(into: context, auth: auth)
+            if web?.merged == true { Self.pendingUpload = true }   // 웹에서 온 변경을 다른 기기(드라이브)에도
+        } catch { webError = error }
+        try await syncDrive(retry: retry)
+        if let web {
+            do { try await FirestoreSync.push(from: context, auth: auth, remote: web) }
+            catch is FirestoreSync.Conflict {   // 그사이 웹에서 바뀜 → 다시 받아서. 또 바뀌면 다음 동기화에
+                if retry { return try await sync(retry: false) }
+            }
+        }
+        if let webError {
+            let why = (webError as? AIRecipe.HTTPFailure).map { $0.status == 403 ? "웹 빈무위키에 초대된 계정이 아닙니다" : "HTTP \($0.status)" } ?? webError.localizedDescription
+            throw AIRecipe.Failure(message: "웹 연동 실패 — " + why)
+        }
+    }
+
     /// 목록 → (원격 있으면) 내려받아 병합 → 사진 → (로컬 변경이 있으면) 병합 결과 업로드.
     /// dirty = 마지막 동기화 이후 로컬 save 또는 변경 시각. 원격만 바뀐 경우는 병합만 하고 올리지 않는다
-    private func sync(retry: Bool) async throws {
+    private func syncDrive(retry: Bool) async throws {
         let started = Date.now
         let files = try await drive.listAppData()
         let file = files["beanmuwiki.json"]
@@ -117,7 +139,7 @@ import UIKit
         try await syncPhotos(local: try Snapshot.make(from: context), remote: remote, files: files)
         if dirty || file == nil {
             // 목록 조회 후 다른 기기가 올렸으면 처음부터 한 번 더 (두 번째는 그대로 덮어쓴다)
-            if let file, retry, try await drive.modifiedTime(file.id) != file.modifiedTime { return try await sync(retry: false) }
+            if let file, retry, try await drive.modifiedTime(file.id) != file.modifiedTime { return try await syncDrive(retry: false) }
             let data = try Snapshot.make(from: context).encoded()   // 사진 동기화로 바뀐 photoUpdatedAt 반영
             let up = try await drive.upload(name: "beanmuwiki.json", existingID: file?.id, data: data, mimeType: "application/json")
             remoteModifiedTime = up.modifiedTime
