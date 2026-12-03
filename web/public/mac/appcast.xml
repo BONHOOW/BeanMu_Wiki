@@ -3,13 +3,13 @@
   <channel>
     <title>BeanMuWiki</title>
     <item>
-      <title>버전 0.9.6</title>
-      <pubDate>Thu, 03 Dec 2026 09:53:59 +0000</pubDate>
-      <sparkle:version>21</sparkle:version>
-      <sparkle:shortVersionString>0.9.6</sparkle:shortVersionString>
+      <title>버전 0.9.7</title>
+      <pubDate>Thu, 03 Dec 2026 10:04:25 +0000</pubDate>
+      <sparkle:version>22</sparkle:version>
+      <sparkle:shortVersionString>0.9.7</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0.0</sparkle:minimumSystemVersion>
-      <description><![CDATA[<p>원두 화면이 웹처럼 레시피부터 보이고, AI 맛 보정·내 장비·정렬(최신순/이름순)이 생겼습니다. 이제 앱이 스스로 업데이트합니다.</p>]]></description>
-      <enclosure url="https://github.com/BONHOOW/BeanMu_Wiki/releases/download/v0.9.6/BeanMuWiki-0.9.6.dmg" sparkle:edSignature="a8LDgkK8nf4UPHmTlhXFN0z2wlE91mBKIgKKglwZyqhqj1VuQqhGFGh7pQDBPShd+vTOBxsGMUODREspbn7uCg==" length="4448943" type="application/octet-stream"/>
+      <description><![CDATA[<p>AI 맛 보정이 원래 쓰던 그라인더 값만 고치도록 바로잡았습니다.</p>]]></description>
+      <enclosure url="https://github.com/BONHOOW/BeanMu_Wiki/releases/download/v0.9.7/BeanMuWiki-0.9.7.dmg" sparkle:edSignature="ox50By429/rCTws8k9k8mqlBD7MYwlAhLLKPjGBJOL0uTyl5XAoAnYQu8spLYcvtvymtk+srvievEVmwZ+PSBw==" length="4450397" type="application/octet-stream"/>
     </item>
   </channel>
 </rss>
