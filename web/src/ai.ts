@@ -25,7 +25,7 @@ export async function generateRecipe(input: { url: string; note: string; photos:
   const note = input.note.trim()
   const photos = await Promise.all(input.photos.map(toJpegPart))
   const g = await ask(system, [
-    // 장비 줄은 ai-rules.md '장비' 절이 읽음(없으면 프롬프트의 고정 장비 — 앱은 보내지 않음)
+    // 장비 줄은 ai-rules.md '장비' 절이 읽음(없으면 프롬프트의 고정 장비). 앱 AIRecipe.generate도 같은 줄을 보냄(2026-12-03)
     { text: [url && `판매 페이지: ${url}`, note && `요청·메모: ${note}`, photos.length && `사진 ${photos.length}장 첨부`,
       `장비: 드리퍼 ${input.equipment.drippers.join(', ')} / 그라인더 ${input.equipment.grinders.join(', ')}`].filter(Boolean).join('\n') },
     ...photos,
