@@ -206,7 +206,35 @@ export function parseSnapshot(text: string): Bean[] {
   }))
 }
 
+const EPOCH = '1970-01-01T00:00:00.000Z'   // updatedAt 없는 2026-12 이전 웹 기록 — 앱 FirestoreSync.epoch와 같게 가장 오래된 것으로
+const ms = (s?: string) => Date.parse(s || EPOCH) || 0
+
+/**
+ * 앱 백업 → 내 원두. 앱 Snapshot.merge처럼 원두·기록마다 더 최근에 고친 쪽을 남기고, 백업에 없는 기록은 그대로 둔다.
+ * 바뀐 원두만 돌려준다 — 안 바뀐 문서를 다시 쓰면 updateTime이 올라 앱 동기화가 충돌로 한 번 더 돈다.
+ */
+export function mergeSnapshot(mine: Bean[], backup: Bean[]): Bean[] {
+  return backup.flatMap((nb) => {
+    const old = mine.find((b) => b.id === nb.id)
+    if (!old) return [nb]
+    const newer = ms(nb.updatedAt) > ms(old.updatedAt)
+    let changed = newer
+    const brews = [...old.brews]
+    for (const r of nb.brews) {
+      const i = brews.findIndex((o) => o.uuid === r.uuid)
+      if (i < 0) { brews.push(r); changed = true } else if (ms(r.updatedAt) > ms(brews[i].updatedAt)) { brews[i] = r; changed = true }
+    }
+    return changed ? [{ ...(newer ? nb : old), id: old.id, createdAt: old.createdAt ?? nb.createdAt, brews }] : []
+  })
+}
+
 // MARK: - 표시
+
+/** 원두 목록 정렬 — 앱과 같은 두 가지. 최신순은 만든 날짜(옛 웹 문서는 createdAt이 없어 updatedAt) */
+export type BeanSort = 'recent' | 'name'
+export const sortBeans = (beans: Bean[], by: BeanSort) => [...beans].sort(by === 'name'
+  ? (a, b) => a.name.localeCompare(b.name, 'ko')
+  : (a, b) => ms(b.createdAt ?? b.updatedAt) - ms(a.createdAt ?? a.updatedAt))
 
 const methodRank = (m: string) => { const i = BREW_METHODS.indexOf(m); return i < 0 ? BREW_METHODS.length : i }
 

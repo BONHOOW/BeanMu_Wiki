@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_EQUIPMENT, DRIPPERS, MAX_DRIPPERS, alignImport, canonicalMethod, dripperSiblings, equipmentOf, finalRatioText, flowSplit,
-  grindParts, memoHtml, mergeImport, parseImport, parseSnapshot, recipeCards, secondsFrom,
+  grindParts, memoHtml, mergeImport, mergeSnapshot, parseImport, parseSnapshot, recipeCards, secondsFrom, sortBeans,
 } from './model'
+import { FLAVORS, flavorColor, flavorName } from './flavors'
 
 const example = readFileSync(new URL('../../docs/import-example.json', import.meta.url), 'utf8')
 
@@ -164,5 +165,41 @@ describe('equipment', () => {
     expect(canonicalMethod('오리가미 에어')).toBe('오리가미')
     expect(canonicalMethod('Clever Dripper')).toBe('클레버')
     expect(canonicalMethod('스위치')).toBe('V60 NEO 스위치')   // 본호님 ChatGPT 출력은 그대로
+  })
+})
+
+describe('app alignment (2026-12-03)', () => {
+  const brew = (uuid: string, updatedAt?: string) => ({ ...parseImport('{"bean":{"name":"x"},"brews":[{"method":"V60"}]}').brews[0], uuid, updatedAt })
+  const bean = (id: string, updatedAt: string, brews: ReturnType<typeof brew>[], extra = {}) =>
+    ({ ...parseImport('{"bean":{"name":"x"}}').bean, id, updatedAt, brews, ...extra })
+
+  it('backup import keeps the newer side and never drops web-only brews', () => {
+    const web = [bean('A', '2026-12-03T10:00:00.000Z', [brew('a1', '2026-12-03T10:00:00.000Z'), brew('a2')], { name: '웹에서 고침' }),
+      bean('B', '2026-12-01T00:00:00.000Z', [brew('b1', '2026-12-01T00:00:00.000Z')])]
+    const backup = [bean('A', '2026-12-02T00:00:00.000Z', [brew('a1', '2026-12-02T00:00:00.000Z'), brew('a2', '2026-12-02T00:00:00.000Z')], { name: '옛 이름' }),
+      bean('B', '2026-12-01T00:00:00.000Z', [brew('b1', '2026-12-01T00:00:00.000Z')]),
+      bean('C', '2026-12-02T00:00:00.000Z', [])]
+    const out = mergeSnapshot(web, backup)
+    expect(out.map((b) => b.id)).toEqual(['A', 'C'])   // B는 같아서 다시 쓰지 않음
+    const a = out[0]
+    expect(a.name).toBe('웹에서 고침')                   // 원두 정보는 웹이 더 최근
+    expect(a.brews.find((r) => r.uuid === 'a1')?.updatedAt).toBe('2026-12-03T10:00:00.000Z')
+    expect(a.brews.find((r) => r.uuid === 'a2')?.updatedAt).toBe('2026-12-02T00:00:00.000Z')   // updatedAt 없던 옛 웹 기록은 백업이 이김
+    expect(mergeSnapshot(web, [bean('A', '2026-12-04T00:00:00.000Z', [])])[0].brews).toHaveLength(2)   // 백업에 없는 기록은 남김
+  })
+
+  it('sorts by recent (createdAt, falling back to updatedAt) or Korean name', () => {
+    const list = [bean('1', '2026-12-01T00:00:00.000Z', [], { name: '나', createdAt: '2026-11-01T00:00:00.000Z' }),
+      bean('2', '2026-12-02T00:00:00.000Z', [], { name: '가' }), bean('3', '2026-10-01T00:00:00.000Z', [], { name: '다', createdAt: '2026-12-03T00:00:00.000Z' })]
+    expect(sortBeans(list, 'recent').map((b) => b.id)).toEqual(['3', '2', '1'])
+    expect(sortBeans(list, 'name').map((b) => b.name)).toEqual(['가', '나', '다'])
+  })
+
+  it('reads the app flavor wheel for cup note colors', () => {
+    expect(FLAVORS).toHaveLength(129)
+    expect(flavorColor('블루베리')).toBe('#6569B0')
+    expect(flavorName('Blueberry')).toBe('블루베리')       // 영문 별칭
+    expect(flavorName('잘 익은 블루베리')).toBe('블루베리') // 포함
+    expect(flavorColor('없는맛')).toBe('#8E8E93')
   })
 })

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { useLive } from './App'
 import { aiResetText, countAiUse, saveBeans, saveEquipment, watchAiUsage, watchEquipment } from './firebase'
 import {
-  type Bean, DRIPPERS, type Equipment, GRINDERS, type ImportResult as Parsed, MAX_DRIPPERS, alignImport, mergeImport, parseImport, parseSnapshot,
+  type Bean, DRIPPERS, type Equipment, GRINDERS, type ImportResult as Parsed, MAX_DRIPPERS, alignImport, mergeImport, mergeSnapshot, parseImport, parseSnapshot,
 } from './model'
 
 export interface ImportResult { text: string; href?: string }
@@ -119,9 +119,10 @@ export function ImportDialog({ sheet, user, beans, onClose, onDone }: {
   })
 
   const importFile = (file: File) => run(async () => {
-    const list = parseSnapshot(await file.text())
-    await saveBeans(user.uid, list)
-    return { text: `앱 백업에서 원두 ${list.length}개를 올렸습니다 (같은 원두는 덮어씀)` }
+    const backup = parseSnapshot(await file.text())
+    const changed = mergeSnapshot(beans, backup)
+    if (changed.length) await saveBeans(user.uid, changed)
+    return { text: `앱 백업 원두 ${backup.length}개 중 ${changed.length}개를 반영했습니다 (나머지는 웹 쪽이 같거나 더 최근)` }
   })
 
   return (
@@ -152,7 +153,7 @@ export function ImportDialog({ sheet, user, beans, onClose, onDone }: {
         )}
         {sheet === 'import' && tab === 'file' && (
           <>
-            <p className="muted small">빈무위키 앱 › 설정 › 백업 파일 내보내기로 만든 .json으로 앱에 있는 원두를 한 번에 옮깁니다. 같은 원두는 덮어씁니다.</p>
+            <p className="muted small">빈무위키 앱 › 설정 › JSON 백업 › 내보내기…로 만든 .json으로 앱에 있는 원두를 한 번에 옮깁니다. 같은 원두·기록은 더 최근에 고친 쪽이 남습니다.</p>
             <div className="drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && !busy) importFile(f) }}>
               <span className="muted small">백업 파일(.json)을 끌어다 놓거나</span>
               <label className={`button sm ${busy ? 'disabled' : ''}`}>

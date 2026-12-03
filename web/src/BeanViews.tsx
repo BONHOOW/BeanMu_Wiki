@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { BackLink, useLive, useTitle } from './App'
 import { deleteBean, watchBean } from './firebase'
+import { flavorColor } from './flavors'
 import {
   type Bean, type Brew, countryText, dripperSiblings, finalRatioText, flowSplit, gramsText, grindParts, memoHtml,
   ratioText, recipeCards, roastColor, roastIndex, timeText,
@@ -9,7 +10,7 @@ import {
 export function RoastBar({ level }: { level: string }) {
   const i = roastIndex(level)
   if (i < 0) return null
-  const filled = Math.round(((i + 1) / 7) * 5)   // 7단계 → 5칸
+  const filled = Math.ceil(((i + 1) * 5) / 7)   // 7단계 → 5칸, 앱 RoastBar와 같은 올림
   return (
     <span className="roast" title={level}>
       {[0, 1, 2, 3, 4].map((k) => <i key={k} style={{ background: k < filled ? roastColor(level) : undefined }} />)}
@@ -40,7 +41,7 @@ export function BeanDetail({ uid, beanId, own, serving }: { uid: string; beanId:
       <h2>{bean.name} {bean.isBlend && <span className="pill">블렌드</span>}</h2>
       <p className="muted">{[bean.roaster, countryText(bean)].filter(Boolean).join(' · ')}</p>
       <RoastBar level={bean.roastLevel} />
-      {bean.cupNotes.length > 0 && <div className="chips">{bean.cupNotes.map((n) => <span key={n} className="pill">{n}</span>)}</div>}
+      {bean.cupNotes.length > 0 && <div className="chips">{bean.cupNotes.map((n) => <span key={n} className="pill"><i className="dot" style={{ background: flavorColor(n) }} />{n}</span>)}</div>}
 
       <Recipes bean={bean} initial={serving === 'hot' ? false : serving === 'iced' ? true : undefined} />
 
@@ -66,7 +67,7 @@ export function BeanDetail({ uid, beanId, own, serving }: { uid: string; beanId:
   )
 }
 
-function Recipes({ bean, initial }: { bean: Bean; initial?: boolean }) {
+export function Recipes({ bean, initial }: { bean: Bean; initial?: boolean }) {
   const servings = ([true, false] as const).filter((iced) => recipeCards(bean, iced).length)
   const [iced, setIced] = useState<boolean>(initial !== undefined && servings.includes(initial as never) ? initial : servings[0] ?? true)
   if (!servings.length) return <p className="muted">레시피가 없습니다.</p>
@@ -94,7 +95,7 @@ function RecipeCard({ bean, first }: { bean: Bean; first: Brew }) {
     ['원두', brew.doseGrams !== null ? gramsText(brew.doseGrams) : null],
     ['물', brew.waterGrams !== null ? gramsText(brew.waterGrams) : null],
     ['얼음', brew.isIced && brew.iceGrams !== null ? gramsText(brew.iceGrams) : null],
-    ['온도', brew.waterTempC !== null ? `${brew.waterTempC}°C` : null],
+    ['온도', brew.waterTempC !== null ? `${brew.waterTempC}℃` : null],
     ['비율', ratioText(brew.doseGrams, brew.waterGrams)],
     ['최종', brew.isIced ? finalRatioText(brew) : null],
     ['시간', brew.time || null],
@@ -112,7 +113,8 @@ function RecipeCard({ bean, first }: { bean: Bean; first: Brew }) {
       <div className="head">
         <span className={`badge ${brew.isIced ? 'iced' : 'hot'}`}>{brew.isIced ? 'ICED' : 'HOT'}</span>
         <b>{brew.method}{brew.variant && ` · ${brew.variant}`}</b>
-        {brew.isFavorite && <span className="star">★ 기준 레시피</span>}
+        {brew.isFavorite ? <span className="star">★ 기준 레시피</span> : <span className="muted small">최근 기록</span>}
+        {brew.rating > 0 && <Stars rating={brew.rating} />}
       </div>
       <dl className="cond">
         {cond.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
@@ -136,10 +138,27 @@ function RecipeCard({ bean, first }: { bean: Bean; first: Brew }) {
       </ol>
       {brew.notes && (
         <>
-          <button className="link" onClick={() => setShowNotes(!showNotes)}>{showNotes ? '노트 접기' : '노트 펼치기'}</button>
-          {showNotes && <div className="memo" dangerouslySetInnerHTML={{ __html: memoHtml(brew.notes) }} />}
+          <div className={`memo muted ${showNotes ? '' : 'clamp'}`} dangerouslySetInnerHTML={{ __html: memoHtml(brew.notes) }} />
+          <button className="link more" onClick={() => setShowNotes(!showNotes)}>{showNotes ? '접기' : '더 보기'}</button>
         </>
       )}
     </div>
+  )
+}
+
+/** 평점 ★ 5개 — 앱 Stars와 같게 채운 별은 빨강, 빈 별은 선 색 */
+export function Stars({ rating }: { rating: number }) {
+  const n = Math.max(0, Math.min(5, rating))
+  return <span className="stars" aria-label={`평점 ${n}점`}>{[1, 2, 3, 4, 5].map((i) => <i key={i} className={i <= n ? 'on' : ''}>★</i>)}</span>
+}
+
+/** 목록 행 컵노트: 색 점(최대 8개) + 앞 3개 이름 — 앱 BeanRow와 같게 */
+export function FlavorDots({ notes }: { notes: string[] }) {
+  if (!notes.length) return null
+  return (
+    <span className="small block notes">
+      <span className="dots">{notes.slice(0, 8).map((n) => <i key={n} className="dot" style={{ background: flavorColor(n) }} />)}</span>
+      {notes.slice(0, 3).join(', ')}
+    </span>
   )
 }

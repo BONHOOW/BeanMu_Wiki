@@ -62,7 +62,7 @@ export function Guide() {
       <Step n={3} title="빈무위키에 올리기">
         <ol className="steps-guide">
           <li>답변 맨 끝 <b>📦 BeanMuWiki Import JSON</b> 코드블록의 복사 버튼을 누릅니다.</li>
-          <li><a href="#/">내 원두</a> › <b>+ 가져오기</b> › ChatGPT JSON 탭에 붙여넣고 가져오기.</li>
+          <li><a href="#/">내 원두</a> › <b>+ 가져오기</b> › ChatGPT 탭에 붙여넣고 가져오기.</li>
         </ol>
         <p className="muted small">이미 있는 이름의 원두면 원두 정보와 ★ 기준 레시피가 새것으로 바뀝니다(중복으로 쌓이지 않음).</p>
       </Step>
@@ -93,7 +93,7 @@ export function Guide() {
       <div className="card">
         <h3 className="cardtitle">장비가 다르면</h3>
         <p className="small" style={{ margin: 0 }}>
-          프롬프트는 드리퍼 V60 02 · V60 NEO · NEO 스위치와 위 그라인더 4대 기준입니다. 다른 그라인더나 드리퍼를 쓰면
+          프롬프트는 드리퍼 V60 02 · V60 NEO · NEO 스위치와 위 그라인더 5대 기준입니다. 다른 그라인더나 드리퍼를 쓰면
           대화 첫 메시지에 <code>내 장비: 바라짜 엔코어(평소 V60 16), 칼리타 웨이브</code>처럼 적어 주세요.
           드리퍼만 다르면 "칼리타로", "V60만"처럼 말하면 그 조합만 설계합니다.
         </p>

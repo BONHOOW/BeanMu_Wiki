@@ -3,11 +3,11 @@ import type { User } from 'firebase/auth'
 import { useMemo, useState } from 'react'
 import { BackLink, useLive, useLoad, useTitle } from './App'
 import { ImportDialog, type ImportResult, openImport, useAi } from './ImportPage'
-import { RoastBar } from './BeanViews'
+import { FlavorDots, RoastBar } from './BeanViews'
 import { getMember, watchBeans } from './firebase'
 import {
-  type Bean, type Brew, ROAST_LEVELS, countryParts, countryText, finalRatioText, flagged, gramsText, grindParts,
-  ratioText, recipeCards, dripperSiblings,
+  type Bean, type BeanSort, type Brew, ROAST_LEVELS, countryParts, countryText, finalRatioText, flagged, gramsText, grindParts,
+  ratioText, recipeCards, dripperSiblings, sortBeans,
 } from './model'
 
 /** 필터 키: all | hot | iced | recipes | single | blend | r:<로스터리> | c:<국가> | l:<배전도> */
@@ -27,8 +27,8 @@ function facetGroups(beans: Bean[]): [string, FacetItem[]][] {
     ['라이브러리', [
       { key: 'all', label: '전체 원두', count: beans.length },
       { key: 'recipes', label: '레시피', count: rc(true) + rc(false) },
-      { key: 'hot', label: 'HOT', count: rc(false), indent: true },
       { key: 'iced', label: 'ICED', count: rc(true), indent: true },
+      { key: 'hot', label: 'HOT', count: rc(false), indent: true },
     ]],
     ['유형', [
       { key: 'single', label: '싱글 오리진', count: beans.filter((b) => !b.isBlend).length },
@@ -51,6 +51,12 @@ function applyFacet(beans: Bean[], f: Facet): Bean[] {
 
 const setFacet = (base: string, f: Facet) => { location.hash = f === 'all' ? base : `${base}?f=${encodeURIComponent(f)}` }
 
+/** 정렬은 이 브라우저에 기억(앱은 기기마다 @AppStorage). 기본 최신순 */
+function useSort(): [BeanSort, (s: BeanSort) => void] {
+  const [sort, set] = useState<BeanSort>(() => { try { return localStorage.getItem('beanSort') === 'name' ? 'name' : 'recent' } catch { return 'recent' } })
+  return [sort, (s) => { set(s); try { localStorage.setItem('beanSort', s) } catch { /* 저장 못 하면 이번만 */ } }]
+}
+
 /** user가 있으면 내 원두(홈, 가져오기 가능), 없으면 팀원 원두(읽기 전용) */
 export function Library({ uid, user, facet }: { uid: string; user?: User; facet: Facet }) {
   const own = !!user
@@ -58,6 +64,7 @@ export function Library({ uid, user, facet }: { uid: string; user?: User; facet:
   const [list, err] = useLive<Bean[]>((next, fail) => watchBeans(uid, next, fail), [uid])
   const data = list && ([member ?? null, list] as const)
   const [q, setQ] = useState('')
+  const [sort, setSort] = useSort()
   const importing = useAi((s) => s.open)
   useTitle(own ? undefined : data?.[0]?.name)
   const [done, setDone] = useState<ImportResult | null>(null)
@@ -66,10 +73,9 @@ export function Library({ uid, user, facet }: { uid: string; user?: User; facet:
   const groups = useMemo(() => facetGroups(beans), [beans])
   const shown = useMemo(() => {
     const key = q.trim().toLowerCase()
-    return applyFacet(beans, facet)
-      .filter((b) => !key || [b.name, b.roaster, b.country, b.region, b.process, ...b.cupNotes].join(' ').toLowerCase().includes(key))
-      .sort((a, b) => a.name.localeCompare(b.name, 'ko'))
-  }, [beans, facet, q])
+    return sortBeans(applyFacet(beans, facet)
+      .filter((b) => !key || [b.name, b.roaster, b.country, b.region, b.process, ...b.cupNotes].join(' ').toLowerCase().includes(key)), sort)
+  }, [beans, facet, q, sort])
 
   if (err) return <p className="error">{err}</p>
   if (!data) return <p className="muted">불러오는 중…</p>
@@ -121,7 +127,13 @@ export function Library({ uid, user, facet }: { uid: string; user?: User; facet:
             </optgroup>
           ))}
         </select>
-        <input className="search" type="search" placeholder="원두, 로스터리, 산지, 가공, 컵노트" value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className="searchbar">
+          <input type="search" placeholder="원두, 로스터리, 원산지, 가공, 컵노트" value={q} onChange={(e) => setQ(e.target.value)} />
+          <select value={sort} onChange={(e) => setSort(e.target.value as BeanSort)} aria-label="정렬">
+            <option value="recent">최신순</option>
+            <option value="name">이름순</option>
+          </select>
+        </div>
         {(current.key !== 'all' || q) && <h3 className="section">{current.label}{q && ` · "${q}"`} <span className="muted">{recipeMode ? '' : `${shown.length}개`}</span></h3>}
 
         {recipeMode
@@ -143,7 +155,7 @@ function BeanRows({ uid, beans }: { uid: string; beans: Bean[] }) {
             <span className="grow">
               <b>{b.name}</b>{b.isBlend && <span className="pill">블렌드</span>}
               <span className="muted small block">{[b.roaster, countryText(b), b.process].filter(Boolean).join(' · ')}</span>
-              {b.cupNotes.length > 0 && <span className="small block notes">{b.cupNotes.join(', ')}</span>}
+              <FlavorDots notes={b.cupNotes} />
             </span>
             <RoastBar level={b.roastLevel} />
           </a>
@@ -162,7 +174,7 @@ function RecipeList({ uid, beans, servings }: { uid: string; beans: Bean[]; serv
         const others = dripperSiblings(b, r).length - 1
         const cond = [
           r.doseGrams !== null && gramsText(r.doseGrams), r.waterGrams !== null && gramsText(r.waterGrams),
-          r.isIced && r.iceGrams !== null && `얼음 ${gramsText(r.iceGrams)}`, r.waterTempC !== null && `${r.waterTempC}°C`,
+          r.isIced && r.iceGrams !== null && `얼음 ${gramsText(r.iceGrams)}`, r.waterTempC !== null && `${r.waterTempC}℃`,
           r.isIced ? finalRatioText(r) && `최종 ${finalRatioText(r)}` : ratioText(r.doseGrams, r.waterGrams), r.time,
         ].filter(Boolean).join(' · ')
         return (
