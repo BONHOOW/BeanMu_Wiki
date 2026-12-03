@@ -129,7 +129,7 @@ export function ImportDialog({ sheet, user, beans, onClose, onDone }: {
       <div className="sheet-body">
         <div className="titlebar">
           <h2>{sheet === 'ai' ? 'AI로 만들기' : '가져오기'}</h2>
-          <button className="link" onClick={() => ref.current?.close()} disabled={busy} aria-label="닫기">닫기</button>
+          <button className="close" onClick={() => ref.current?.close()} disabled={busy} aria-label="닫기">✕</button>
         </div>
         {sheet === 'import' && (
           <div className="seg">
@@ -209,9 +209,9 @@ function AiTab({ uid, busy, save }: { uid: string; busy: boolean; save: (imp: Pa
         {/* 링크만 넣은 이미지 전용 페이지(2026-11-27 평가): Flash-Lite는 산지·노트를 지어내고 ai-rules의 표시도 거의 안 남김 → 산지가 비었거나 (추정)이면 경고 */}
         {pageRead !== false && (!b.country || b.country.includes('(추정)') || b.memo.includes('페이지 글에 원두 정보가 없어')) && <p className="banner error small">산지를 판매 페이지·사진에서 찾지 못해 원두 이름으로 추정했습니다. 산지·컵노트·배전도가 틀릴 수 있으니 상세페이지 캡처나 봉투 사진을 함께 넣어 다시 만들어 주세요.</p>}
         <p className="muted small">원두 이름·로스터리·배전도가 맞는지 확인하고 저장하세요. 저장하면 원두 화면에서 레시피를 볼 수 있습니다.</p>
-        <div className="inline">
-          <button className="primary" disabled={busy} onClick={() => save(imp)}>{busy ? '저장하는 중…' : '저장'}</button>
+        <div className="sheet-foot end">
           <button disabled={busy} onClick={() => setAi({ job: null })}>다시 만들기</button>
+          <button className="primary" disabled={busy} onClick={() => save(imp)}>{busy ? '저장하는 중…' : '저장'}</button>
         </div>
       </>
     )
@@ -230,62 +230,67 @@ function AiTab({ uid, busy, save }: { uid: string; busy: boolean; save: (imp: Pa
     <>
       <p className="muted small">판매 페이지 링크나 원두 봉투·상세페이지 사진을 넣으면 AI가 원두를 조사해 <b>내 장비</b>의 드리퍼마다 ICED·HOT 레시피를 만듭니다. <b>둘 다 넣으면 가장 정확합니다.</b></p>
       <input type="url" inputMode="url" placeholder="판매 페이지 링크 (https://…)" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="판매 페이지 링크" />
-      {/* 붙여넣기 칸: 내용은 항상 비워 둠(글자 입력 막음). 휴대폰에서 길게 눌러 '붙여넣기' 메뉴를 띄우는 용도 */}
-      <div className="dropzone" contentEditable suppressContentEditableWarning inputMode="none" role="textbox" aria-label="사진 붙여넣기"
-        data-placeholder="복사한 사진을 붙여넣기 (⌘V · 길게 눌러 붙여넣기) 또는 끌어다 놓기"
-        onKeyDown={(e) => { if (!e.metaKey && !e.ctrlKey && e.key !== 'Tab') e.preventDefault() }}
-        onInput={(e) => { e.currentTarget.textContent = '' }}
-        onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); addPhotos(e.dataTransfer.files) }} />
-      <div className="thumbs">
-        {thumbs.map((src, i) => (
-          <span key={src} className="thumb">
-            <img src={src} alt={`사진 ${i + 1}`} />
-            <button type="button" aria-label={`사진 ${i + 1} 빼기`} onClick={() => setPhotos((p) => p.filter((_, k) => k !== i))}>✕</button>
-          </span>
-        ))}
-        <label className={`button ${photos.length >= 6 ? 'disabled' : ''}`}>
-          {photos.length ? `사진 추가 (${photos.length}/6)` : '사진 선택 (봉투·상세페이지)'}
-          <input type="file" accept="image/*" multiple hidden onChange={(e) => { addPhotos(e.target.files ?? []); e.target.value = '' }} />
-        </label>
+      {/* 점선 상자 하나에 붙여넣기 칸·사진·선택 버튼. 붙여넣기 칸 안엔 아무것도 넣지 않음(contentEditable이라 비워 두는 처리와 placeholder가 깨짐) */}
+      <div className="photos" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); addPhotos(e.dataTransfer.files) }}>
+        {/* 붙여넣기 칸: 내용은 항상 비워 둠(글자 입력 막음). 휴대폰에서 길게 눌러 '붙여넣기' 메뉴를 띄우는 용도 */}
+        <div className="dropzone" contentEditable suppressContentEditableWarning inputMode="none" role="textbox" aria-label="사진 붙여넣기"
+          data-placeholder="봉투·상세페이지 사진을 붙여넣거나(⌘V · 길게 눌러 붙여넣기) 끌어다 놓기"
+          onKeyDown={(e) => { if (!e.metaKey && !e.ctrlKey && e.key !== 'Tab') e.preventDefault() }}
+          onInput={(e) => { e.currentTarget.textContent = '' }} />
+        <div className="thumbs">
+          {thumbs.map((src, i) => (
+            <span key={src} className="thumb">
+              <img src={src} alt={`사진 ${i + 1}`} />
+              <button type="button" aria-label={`사진 ${i + 1} 빼기`} onClick={() => setPhotos((p) => p.filter((_, k) => k !== i))}>✕</button>
+            </span>
+          ))}
+          <label className={`button sm ${photos.length >= 6 ? 'disabled' : ''}`}>
+            {photos.length ? `사진 추가 ${photos.length}/6` : '사진 선택'}
+            <input type="file" accept="image/*" multiple hidden onChange={(e) => { addPhotos(e.target.files ?? []); e.target.value = '' }} />
+          </label>
+        </div>
       </div>
       <input placeholder="요청 (선택) — 예: 아이스만" value={note} onChange={(e) => setNote(e.target.value)} aria-label="원두 이름·요청" />
       {equipment && <EquipmentPicker value={equipment} onChange={(e) => { saveEquipment(uid, e).catch(() => {}) }} />}
-      <button className="primary" disabled={(!url.trim() && !photos.length) || left === 0 || !equipment} onClick={() => equipment && startJob({ url, note, photos, equipment })}>레시피 만들기</button>
-      {left !== undefined && (
-        <p className="muted small">
-          {left === 0 ? <><b>오늘 횟수를 다 썼습니다.</b> {aiResetText()}에 다시 채워집니다. 그동안은 <a href="#/guide">가이드</a>의 ChatGPT 방법으로 만들어 주세요.</>
-            : <>오늘 남은 횟수 <b>{left}</b> / {AI_DAILY} · 팀 공용, 레시피가 만들어질 때 1회 차감 · 매일 {aiResetText()} 초기화</>}
-        </p>
-      )}
       {job?.error && <p className="error">실패했습니다: {job.error}</p>}
+      <div className="sheet-foot">
+        {left !== undefined && (
+          <span className="muted small">
+            {left === 0 ? <><b>오늘 횟수를 다 썼습니다.</b> {aiResetText()}에 다시 채워집니다. 그동안은 <a href="#/guide">가이드</a>의 ChatGPT 방법으로 만들어 주세요.</>
+              : <span title="레시피가 만들어졌을 때만 1회 차감">오늘 남은 횟수 <b>{left}</b> / {AI_DAILY} · 팀 공용 · 매일 {aiResetText()} 초기화</span>}
+          </span>
+        )}
+        <button className="primary" disabled={(!url.trim() && !photos.length) || left === 0 || !equipment} onClick={() => equipment && startJob({ url, note, photos, equipment })}>레시피 만들기</button>
+      </div>
     </>
   )
 }
 
-/** 내 장비 — 계정에 저장되어 다음에도 그대로. 드리퍼는 MAX_DRIPPERS개까지, 둘 다 하나 이상 */
+/** 내 장비 — 계정에 저장되어 다음에도 그대로. 드리퍼는 MAX_DRIPPERS개까지, 둘 다 하나 이상.
+ *  체크박스는 그대로 두고 CSS로 칩 모양(.checks) — 키보드·스크린리더 동작 유지 */
 function EquipmentPicker({ value, onChange }: { value: Equipment; onChange: (e: Equipment) => void }) {
-  const group = (key: keyof Equipment, all: string[], max = all.length) => (
-    <div className="checks">
-      {all.map((x) => {
-        const on = value[key].includes(x)
-        const off = on ? value[key].length === 1 : value[key].length >= max
-        return (
-          <label key={x} className={off ? 'muted' : ''}>
-            <input type="checkbox" checked={on} disabled={off}
-              onChange={() => onChange({ ...value, [key]: all.filter((y) => (y === x ? !on : value[key].includes(y))) })} />
-            {x}
-          </label>
-        )
-      })}
-    </div>
+  const group = (key: keyof Equipment, title: string, hint: string, all: string[], max = all.length) => (
+    <fieldset>
+      <legend><b>{title}</b> <span className="muted">{hint}</span></legend>
+      <div className="checks">
+        {all.map((x) => {
+          const on = value[key].includes(x)
+          return (
+            <label key={x}>
+              <input type="checkbox" checked={on} disabled={on ? value[key].length === 1 : value[key].length >= max}
+                onChange={() => onChange({ ...value, [key]: all.filter((y) => (y === x ? !on : value[key].includes(y))) })} />
+              {x}
+            </label>
+          )
+        })}
+      </div>
+    </fieldset>
   )
   return (
     <details className="equip">
-      <summary>내 장비 <span className="muted">· {value.drippers.join(', ')} / 그라인더 {value.grinders.length}대</span></summary>
-      <p className="small muted">드리퍼 (최대 {MAX_DRIPPERS}개 — 드리퍼마다 ICED·HOT 1개씩)</p>
-      {group('drippers', DRIPPERS, MAX_DRIPPERS)}
-      <p className="small muted">그라인더 (레시피에 고른 것만 적힘)</p>
-      {group('grinders', GRINDERS)}
+      <summary>내 장비<span className="muted">{value.drippers.join(' · ')} · 그라인더 {value.grinders.length}대</span></summary>
+      {group('drippers', '드리퍼', `${value.drippers.length}/${MAX_DRIPPERS} · 드리퍼마다 ICED·HOT 1개씩`, DRIPPERS, MAX_DRIPPERS)}
+      {group('grinders', '그라인더', '레시피에 고른 것만 적힘', GRINDERS)}
     </details>
   )
 }
