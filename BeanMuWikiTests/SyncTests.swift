@@ -58,9 +58,13 @@ struct SyncTests {
         let bean = Bean(name: "local"); bean.updatedAt = t0; ctx.insert(bean)
         var dto = Snapshot.BeanDTO(bean); dto.name = "remote"; dto.updatedAt = t0.addingTimeInterval(-60)
         #expect(try snapshot(beans: [dto]).merge(into: ctx).summary == "변경 없음")
-        dto.updatedAt = t0   // 동률도 로컬 유지
+        // 동률(같은 밀리초)은 어느 기기에서 합쳐도 같은 쪽이 남게 내용으로 정한다 — 인코딩이 작은 쪽은 짐
+        dto.updatedAt = t0; dto.name = "a-remote"
         #expect(try snapshot(beans: [dto]).merge(into: ctx).summary == "변경 없음")
         #expect(bean.name == "local" && bean.updatedAt == t0)
+        dto.name = "remote"
+        #expect(try snapshot(beans: [dto]).merge(into: ctx).summary == "원두 1개 갱신")
+        #expect(bean.name == "remote")
     }
 
     @Test func tombstoneDeletesWhenNewer() throws {
@@ -143,6 +147,49 @@ struct SyncTests {
         #expect(report.summary == "원두 3개 추가, 2개 갱신 · 기록 5개 추가")
         report = MergeReport(); report.brewsDeleted = 1
         #expect(report.summary == "기록 1개 삭제")
+    }
+
+    /// 읽은 날짜를 다시 쓰면 같은 문자열(포맷이 밀리초를 버려 1ms씩 작아지던 문제), 밀리초 아래는 반올림
+    @Test func dateRoundTripIsStable() throws {
+        let a = try makeContainer(); let ctx = a.mainContext
+        let bean = Bean(name: "A"); ctx.insert(bean)
+        for ms in 0..<1000 {
+            let brew = Brew(); brew.date = try Date(String(format: "2026-11-21T07:22:54.%03dZ", ms), strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+            ctx.insert(brew); brew.bean = bean
+        }
+        let once = try Snapshot.make(from: ctx).encoded()
+        let again = try Snapshot.decode(once)
+        let b = try makeContainer(); _ = try again.merge(into: b.mainContext)
+        let twice = try Snapshot.make(from: b.mainContext).encoded()
+        let text = { (d: Data) in String(decoding: d, as: UTF8.self).components(separatedBy: "\n").filter { $0.contains("\"date\"") } }
+        #expect(text(once) == text(twice))
+        #expect(text(once).contains { $0.contains("54.082Z") } && text(once).count == 1000)
+        let sub = Brew(); sub.date = Date(timeIntervalSinceReferenceDate: 785_000_000.0826); ctx.insert(sub); sub.bean = bean
+        #expect(String(decoding: try Snapshot.make(from: ctx).encoded(), as: UTF8.self).contains(".083Z"))
+    }
+
+    /// 두 기기가 같은 기록을 밀리초 아래만 다른 시각으로 들고 있으면, 어느 쪽에서 합쳐도 같은 내용이 남는다(서로 다시 쓰지 않음)
+    @Test func sameMillisecondTieConvergesBothWays() throws {
+        let base = 785_000_000.0
+        func device(_ notes: String, updated: Double, date: Double) throws -> (ModelContainer, Brew) {
+            let c = try makeContainer(); let ctx = c.mainContext
+            let bean = Bean(name: "A"); bean.uuid = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!; bean.updatedAt = Date(timeIntervalSinceReferenceDate: base); ctx.insert(bean)
+            let brew = Brew(); brew.uuid = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!; brew.notes = notes
+            brew.updatedAt = Date(timeIntervalSinceReferenceDate: base + updated); brew.date = Date(timeIntervalSinceReferenceDate: base + date)
+            ctx.insert(brew); brew.bean = bean; try ctx.save()
+            return (c, brew)
+        }
+        let (mac, _) = try device("A", updated: 0.0821, date: 0.0826)
+        let (phone, _) = try device("B", updated: 0.0824, date: 0.0834)
+        let fromMac = try Snapshot.decode(Snapshot.make(from: mac.mainContext).encoded())
+        let fromPhone = try Snapshot.decode(Snapshot.make(from: phone.mainContext).encoded())
+        _ = try fromMac.merge(into: phone.mainContext)
+        _ = try fromPhone.merge(into: mac.mainContext)
+        let a = try Snapshot.make(from: mac.mainContext).beans, b = try Snapshot.make(from: phone.mainContext).beans
+        let enc = Snapshot.encoder()
+        #expect(try enc.encode(a[0].brews) == enc.encode(b[0].brews))
+        // 한 번 더 합쳐도 바뀌는 것 없음
+        #expect(try Snapshot.decode(Snapshot.make(from: mac.mainContext).encoded()).merge(into: phone.mainContext).summary == "변경 없음")
     }
 
     /// 웹(Firestore) 문서 ↔ 로컬: 올린 문서를 다시 읽으면 같은 값(같으면 다시 올리지 않음), 빈 숫자는 null

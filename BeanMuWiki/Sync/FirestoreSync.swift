@@ -46,9 +46,11 @@ enum FirestoreSync {
         let json = try JSONSerialization.jsonObject(with: try Snapshot.make(from: context).encoded()) as? [String: Any] ?? [:]
         let beans = (json["beans"] as? [[String: Any]] ?? []).map(webShape)
         var writes: [[String: Any]] = []
-        for w in beans {
+        for var w in beans {
             guard let id = w["id"] as? String else { continue }
             let old = remote.beans[id]
+            // createdAt은 병합이 맞춰 주지 않아(새 원두일 때만 받음) 기기마다 다를 수 있다 → 웹에 있으면 그 값을 둠
+            if let created = old?.fields["createdAt"] { w["createdAt"] = created }
             if let old, NSDictionary(dictionary: old.fields).isEqual(to: w) { continue }
             writes.append(["update": ["name": "\(root)/beans/\(id)", "fields": w.mapValues(value)],
                            "currentDocument": old.map { ["updateTime": $0.updateTime] } ?? ["exists": false]])

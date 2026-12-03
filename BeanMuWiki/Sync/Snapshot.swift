@@ -25,8 +25,9 @@ struct Snapshot: Codable {
             altitude = bean.altitude; variety = bean.variety; process = bean.process; roastLevel = bean.roastLevel
             url = bean.url; memo = bean.memo; cupNotes = bean.cupNotes; isBlend = bean.isBlend
             hasPhoto = bean.photo != nil; photoUpdatedAt = bean.photoUpdatedAt
-            // 같은 시각(웹 한 번 가져오기)은 uuid로 — 기기마다 순서가 달라 웹 문서를 서로 다시 쓰지 않게
-            brews = includeBrews ? bean.brews.sorted { ($0.date, $0.uuid.uuidString) < ($1.date, $1.uuid.uuidString) }.map { BrewDTO($0) } : []
+            // 밀리초(인코딩 단위)까지 같으면 uuid로 — 기기마다 밀리초 아래 값이 달라 순서가 갈리면 웹 문서를 서로 다시 씀
+            let ms = { (b: Brew) in (b.date.timeIntervalSinceReferenceDate * 1000).rounded() }
+            brews = includeBrews ? bean.brews.sorted { (ms($0), $0.uuid.uuidString) < (ms($1), $1.uuid.uuidString) }.map { BrewDTO($0) } : []
         }
 
         /// 모든 필드 적용. uuid·createdAt·updatedAt·photo·photoUpdatedAt·brews 제외
@@ -91,13 +92,29 @@ struct Snapshot: Codable {
 
     // 날짜는 밀리초까지 남긴다 — 기본 .iso8601은 초 단위로 잘려 LWW 비교가 흐려진다. 읽을 때는 소수점 없는 값도 허용
     func encoded() throws -> Data {
-        let encoder = JSONEncoder()
+        let encoder = Self.encoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try encoder.encode(self)
+    }
+
+    static func encoder() -> JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
         encoder.dateEncodingStrategy = .custom { date, encoder in
             var c = encoder.singleValueContainer()
-            try c.encode(date.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+            // 포맷은 밀리초를 버림 → 읽은 값(…082999)이 1ms 작게 다시 써져 기기마다 달라짐(2026-12-03 실측 496/1000). 반올림으로 왕복 고정
+            try c.encode(date.addingTimeInterval(0.0005).formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
         }
-        return try encoder.encode(self)
+        return encoder
+    }
+
+    /// LWW 판정. 밀리초(인코딩 단위)로 비교하고, 같으면 인코딩한 내용이 큰 쪽 — 기기마다 밀리초 아래 값이 달라
+    /// 양쪽이 서로 "내가 최신"이라며 웹 문서를 번갈아 다시 쓰던 문제(2026-12-03 실측) 방지. 내용이 같으면 false
+    static func remoteWins<T: Encodable>(_ remote: T, at r: Date, over local: T, at l: Date) -> Bool {
+        let ms = { (d: Date) in (d.timeIntervalSinceReferenceDate * 1000).rounded() }
+        if ms(r) != ms(l) { return ms(r) > ms(l) }
+        guard let a = try? encoder().encode(remote), let b = try? encoder().encode(local), a != b else { return false }
+        return b.lexicographicallyPrecedes(a)
     }
 
     /// schemaVersion이 더 크면 SnapshotError.newerSchema
@@ -140,7 +157,10 @@ struct Snapshot: Codable {
             let bean: Bean
             if let local = beans[dto.uuid] {
                 bean = local
-                if dto.updatedAt > local.updatedAt { dto.apply(to: local); local.updatedAt = dto.updatedAt; report.beansUpdated += 1 }
+                // 정보만 비교(사진·생성 시각은 apply가 안 건드림)
+                var mine = BeanDTO(local, includeBrews: false), theirs = dto
+                theirs.brews = []; theirs.createdAt = mine.createdAt; theirs.hasPhoto = mine.hasPhoto; theirs.photoUpdatedAt = mine.photoUpdatedAt
+                if Self.remoteWins(theirs, at: dto.updatedAt, over: mine, at: local.updatedAt) { dto.apply(to: local); local.updatedAt = dto.updatedAt; report.beansUpdated += 1 }
             } else {
                 bean = Bean(); bean.uuid = dto.uuid; bean.createdAt = dto.createdAt; bean.updatedAt = dto.updatedAt
                 dto.apply(to: bean); context.insert(bean); beans[dto.uuid] = bean; report.beansAdded += 1
@@ -148,7 +168,7 @@ struct Snapshot: Codable {
             for b in dto.brews {
                 if let s = stones[b.uuid], s.deletedAt > b.updatedAt { continue }
                 if let local = brews[b.uuid] {
-                    if b.updatedAt > local.updatedAt { b.apply(to: local); local.updatedAt = b.updatedAt; report.brewsUpdated += 1 }
+                    if Self.remoteWins(b, at: b.updatedAt, over: BrewDTO(local), at: local.updatedAt) { b.apply(to: local); local.updatedAt = b.updatedAt; report.brewsUpdated += 1 }
                     if local.bean?.uuid != bean.uuid { local.bean = bean }
                 } else {
                     let brew = Brew(); brew.uuid = b.uuid; brew.updatedAt = b.updatedAt; b.apply(to: brew)
