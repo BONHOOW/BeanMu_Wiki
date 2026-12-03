@@ -289,7 +289,7 @@ button.sm, label.button.sm { height: 34px; padding: 0 14px; font-size: 14px; }
   .facets { display: none; }
   .facet-pick { display: flex; }
   /* 아이폰 Safari는 16px 미만 입력칸에 초점이 가면 화면을 확대함 */
-  input, select, textarea { font-size: 16px; }
+  input, select, textarea, .form-grid textarea { font-size: 16px; }
   /* 터치 영역 44px 안팎 */
   :root { --h: 44px; }
   .seg button { height: 38px; }

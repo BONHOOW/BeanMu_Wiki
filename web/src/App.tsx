@@ -29,10 +29,14 @@ function useRoute(): Route {
   return route
 }
 
-/** 화면 하나를 그리다 오류가 나도 앱 전체가 흰 화면이 되지 않게(다른 화면으로 가면 다시 그림 — key가 주소) */
-class Guard extends Component<{ children: ReactNode }, { error: boolean }> {
+/**
+ * 화면 하나를 그리다 오류가 나도 앱 전체가 흰 화면이 되지 않게. 주소가 바뀌면 오류 상태만 지운다
+ * (key로 다시 만들면 분류를 누를 때마다 화면이 새로 만들어져 검색어가 지워짐 — 2026-12-03 바로잡음)
+ */
+class Guard extends Component<{ at: string; children: ReactNode }, { error: boolean }> {
   state = { error: false }
   static getDerivedStateFromError() { return { error: true } }
+  componentDidUpdate(prev: { at: string }) { if (prev.at !== this.props.at && this.state.error) this.setState({ error: false }) }
   render() {
     return this.state.error
       ? <div className="card"><h3>이 화면을 그리지 못했습니다</h3><p className="muted">데이터 모양이 예상과 달라 멈췄습니다. 다른 화면으로 갔다가 다시 와 보고, 계속되면 관리자에게 알려 주세요.</p><a className="button" href="#/">내 원두로</a></div>
@@ -85,7 +89,7 @@ export function App() {
           </button>
         </nav>
       </header>
-      <main><Guard key={location.hash}>{body}</Guard></main>
+      <main><Guard at={location.hash}>{body}</Guard></main>
       {/* 다른 화면이면 홈으로 옮긴 뒤 열기(이동하면 창이 닫히는 규칙보다 뒤에 열어야 함) */}
       <AiPill onOpen={() => {
         if (home) return openImport('ai')
