@@ -4,6 +4,16 @@
 <dict>
 	<!-- Google OAuth 콜백 스킴 (클라이언트 ID 역순). macOS에서 기본 브라우저(Chrome 등)로 로그인하면 이 스킴으로 결과가 돌아온다.
 	     GoogleConfig.clientID를 바꾸면 여기도 같이 바꿀 것. 나머지 키는 Xcode가 생성(GENERATE_INFOPLIST_FILE). -->
+	<!-- 맥 자동 업데이트(Sparkle, BeanMuWiki/Updater.swift). iOS는 Sparkle을 링크하지 않아 무시됨.
+	     SUPublicEDKey는 이 노트북 로그인 키체인의 Sparkle 개인 키 짝 — 키를 바꾸면 이미 설치된 앱이 업데이트를 거부함 -->
+	<key>SUFeedURL</key>
+	<string>https://beanmuwiki-bf8c7.web.app/mac/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>/9lbThbyvpHFl6a5QXKq0MnPUBD4jWIPmcJQmE74T3c=</string>
+	<key>SUEnableInstallerLauncherService</key>
+	<true/>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>AI로 레시피를 만들 때 원두 봉투를 찍어 올립니다.</string>
 	<key>CFBundleURLTypes</key>

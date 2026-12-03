@@ -43,6 +43,15 @@
         ]
       },
       {
+        "source": "/mac/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
         "source": "/ai/**",
         "headers": [
           {

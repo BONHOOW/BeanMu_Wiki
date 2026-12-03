@@ -23,6 +23,9 @@ struct BeanMuWikiApp: App {
         }
         #endif
         engine.start()
+        #if os(macOS)
+        _ = AppUpdater.controller   // Sparkle 시작(자동 확인 일정)
+        #endif
     }
 
     // 주의: WindowGroup/Settings 클로저 안에서 container·engine을 참조하면 macOS 26에서 창이 뜨지 않는다. 주입은 씬 수정자로만.
@@ -53,6 +56,9 @@ struct BeanMuWikiApp: App {
         .environment(\.syncEngine, engine)
         .commands {
             CommandGroup(replacing: .newItem) {}   // ⌘N은 '추가' 버튼이 가진다
+            #if os(macOS)
+            CommandGroup(after: .appInfo) { CheckForUpdatesView() }
+            #endif
             SidebarCommands()
         }
         #if os(macOS)
