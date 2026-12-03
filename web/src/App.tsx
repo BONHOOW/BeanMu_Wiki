@@ -77,8 +77,8 @@ export function App() {
       <main>{body}</main>
       {/* 다른 화면이면 홈으로 옮긴 뒤 열기(이동하면 창이 닫히는 규칙보다 뒤에 열어야 함) */}
       <AiPill onOpen={() => {
-        if (home) return openImport(true)
-        addEventListener('hashchange', () => openImport(true), { once: true })
+        if (home) return openImport('ai')
+        addEventListener('hashchange', () => openImport('ai'), { once: true })
         location.hash = '#/'
       }} />
     </>

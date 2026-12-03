@@ -17,7 +17,7 @@ extension View {
     }
 }
 
-/// 판매 페이지 링크·사진 → AI 레시피 6개 → 미리 보고 저장 (웹 가져오기 창의 'AI로 만들기' 탭과 같은 흐름)
+/// 판매 페이지 링크·사진 → AI 레시피 6개 → 미리 보고 저장 (웹 'AI로 만들기' 창과 같은 흐름)
 struct AIRecipeSheet: View {
     @Environment(\.syncEngine) private var engine
     @Environment(\.modelContext) private var context

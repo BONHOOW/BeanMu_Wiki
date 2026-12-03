@@ -229,7 +229,8 @@ dialog.sheet::backdrop { background: rgb(0 0 0 / .45); backdrop-filter: blur(2px
   .top nav a { padding: 6px 8px; font-size: 14px; }
   .top .logo > span { display: none; }
   .glossary div { flex-direction: column; gap: 2px; }
-  .titlebar .primary { padding: 0 12px; }
+  .titlebar h2 { white-space: nowrap; }
+  .titlebar .inline button { padding: 0 10px; }
   .steps li { grid-template-columns: 40px 56px 1fr; }
   h2 { font-size: 22px; }
 }

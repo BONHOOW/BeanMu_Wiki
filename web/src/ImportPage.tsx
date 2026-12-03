@@ -15,19 +15,20 @@ const AI_DAILY = 500
 const AI_CHARS = 7500
 const expectedChars = (input: AiInput) => (AI_CHARS * input.equipment.drippers.length) / 3
 
-/** AI 작업은 가져오기 창 밖(모듈)에 둬서 창을 닫아도 계속되고, 오른쪽 아래 AiPill로 보임 */
+/** AI 작업은 창 밖(모듈)에 둬서 창을 닫아도 계속되고, 오른쪽 아래 AiPill로 보임. open = 열린 창(AI로 만들기 / 가져오기) */
 interface AiInput { url: string; note: string; photos: File[]; equipment: Equipment }
 interface AiJob {
   started: number; input: AiInput; chars: number
   draft?: { imp: Parsed; model: string; pageRead: boolean | null }; error?: string
 }
-let ai: { job: AiJob | null; open: boolean } = { job: null, open: false }
+export type Sheet = 'ai' | 'import'
+let ai: { job: AiJob | null; open: Sheet | false } = { job: null, open: false }
 const subs = new Set<() => void>()
 const setAi = (p: Partial<typeof ai>) => { ai = { ...ai, ...p }; subs.forEach((f) => f()) }
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }
 /** pick이 고른 값이 바뀔 때만 다시 그림(진행률 갱신마다 홈 목록이 다시 그려지지 않게) */
 export const useAi = <T,>(pick: (s: typeof ai) => T) => useSyncExternalStore(subscribe, () => pick(ai))
-export const openImport = (open: boolean) => setAi({ open })
+export const openImport = (open: Sheet | false) => setAi({ open })
 // 창이 열린 채로 페이지가 바뀌면(뒤로 가기·링크) 닫힌 것으로 — 그래야 오른쪽 아래 진행 표시가 보임.
 // 창 안에서 들으면 안 됨: React가 hashchange를 즉시 처리해 창을 먼저 지우고, 지워진 창의 리스너는 불리지 않음(실측)
 addEventListener('hashchange', () => { if (ai.open) setAi({ open: false }) })
@@ -71,7 +72,7 @@ function Progress({ job }: { job: AiJob }) {
   )
 }
 
-/** 가져오기 창을 닫았을 때 오른쪽 아래에 남는 진행 표시. 누르면 창을 다시 엶 */
+/** AI로 만들기 창을 닫았을 때 오른쪽 아래에 남는 진행 표시. 누르면 창을 다시 엶 */
 export function AiPill({ onOpen }: { onOpen: () => void }) {
   const job = useAi((s) => s.job)
   const open = useAi((s) => s.open)
@@ -90,12 +91,12 @@ export function AiPill({ onOpen }: { onOpen: () => void }) {
   )
 }
 
-/** 홈의 "+ 가져오기"로 여는 창. AI로 만들기 / ChatGPT JSON 붙여넣기 / 앱 백업 파일 */
-export function ImportDialog({ user, beans, onClose, onDone }: {
-  user: User; beans: Bean[]; onClose: () => void; onDone: (r: ImportResult) => void
+/** 홈의 "AI로 만들기"(sheet 'ai') / "+ 가져오기"(ChatGPT JSON 붙여넣기 · 앱 백업 파일) 버튼으로 여는 창 */
+export function ImportDialog({ sheet, user, beans, onClose, onDone }: {
+  sheet: Sheet; user: User; beans: Bean[]; onClose: () => void; onDone: (r: ImportResult) => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  const [tab, setTab] = useState<'ai' | 'json' | 'file'>('ai')
+  const [tab, setTab] = useState<'json' | 'file'>('json')
   const [text, setText] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -127,24 +128,26 @@ export function ImportDialog({ user, beans, onClose, onDone }: {
     <dialog ref={ref} className="sheet" onClose={() => { if (ai.job?.error) setAi({ job: null }); onClose() }} onClick={(e) => e.target === ref.current && !busy && ref.current?.close()}>
       <div className="sheet-body">
         <div className="titlebar">
-          <h2>가져오기</h2>
+          <h2>{sheet === 'ai' ? 'AI로 만들기' : '가져오기'}</h2>
           <button className="link" onClick={() => ref.current?.close()} disabled={busy} aria-label="닫기">닫기</button>
         </div>
-        <div className="seg">
-          {([['ai', 'AI로 만들기'], ['json', 'ChatGPT'], ['file', '앱 백업']] as const).map(([k, label]) => (
-            <button key={k} className={tab === k ? 'on' : ''} onClick={() => { setTab(k); setErr('') }} disabled={busy}>{label}</button>
-          ))}
-        </div>
+        {sheet === 'import' && (
+          <div className="seg">
+            {([['json', 'ChatGPT'], ['file', '앱 백업']] as const).map(([k, label]) => (
+              <button key={k} className={tab === k ? 'on' : ''} onClick={() => { setTab(k); setErr('') }} disabled={busy}>{label}</button>
+            ))}
+          </div>
+        )}
 
-        {tab === 'ai' && <AiTab uid={user.uid} busy={busy} save={save} />}
-        {tab === 'json' && (
+        {sheet === 'ai' && <AiTab uid={user.uid} busy={busy} save={save} />}
+        {sheet === 'import' && tab === 'json' && (
           <>
             <p className="muted small">ChatGPT 답변 맨 끝의 📦 JSON 블록을 통째로 붙여넣으세요(코드블록 표시가 섞여도 됩니다). 이미 있는 이름의 원두는 정보와 ★ 기준 레시피가 새것으로 바뀝니다. 처음이면 <a href="#/guide" onClick={() => ref.current?.close()}>가이드</a>부터.</p>
             <textarea rows={9} value={text} autoFocus onChange={(e) => setText(e.target.value)} placeholder='{"bean": {...}, "brews": [...]}' />
             <button className="primary" disabled={busy || !text.trim()} onClick={() => { try { save(parseImport(text)) } catch (e: any) { setErr(`가져오지 못했습니다: ${e.message ?? e}`) } }}>{busy ? '올리는 중…' : '가져오기'}</button>
           </>
         )}
-        {tab === 'file' && (
+        {sheet === 'import' && tab === 'file' && (
           <>
             <p className="muted small">빈무위키 앱 › 설정 › 백업 파일 내보내기로 만든 .json. 앱에 있는 원두를 한 번에 옮길 때 씁니다.</p>
             <label className={`button primary ${busy ? 'disabled' : ''}`}>

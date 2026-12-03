@@ -1,6 +1,6 @@
 // AI로 레시피 만들기 — Firebase AI Logic + Gemini 무료 등급(카드 없음, Spark 그대로).
 // 무료 등급엔 구글 검색이 없어서 조사는 판매 페이지 링크(URL context)와 사진만으로 한다.
-// 이 파일은 가져오기 창에서 필요할 때만 불러온다(번들 분리).
+// 이 파일은 AI로 만들기 창에서 필요할 때만 불러온다(번들 분리).
 import { AIError, GoogleAIBackend, getAI, getGenerativeModel, type Part } from 'firebase/ai'
 import promptUrl from '../../ChatGPT_Prompt.md?url'
 import rules from './ai-rules.md?raw'
