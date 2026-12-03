@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { BackLink, useLive, useTitle } from './App'
+import { CalibrateDialog, EditBeanDialog } from './BeanDialogs'
 import { deleteBean, watchBean } from './firebase'
 import { flavorColor } from './flavors'
 import {
@@ -22,6 +23,8 @@ export function RoastBar({ level }: { level: string }) {
 export function BeanDetail({ uid, beanId, own, serving }: { uid: string; beanId: string; own: boolean; serving: string | null }) {
   const [bean, err] = useLive<Bean | null>((next, fail) => watchBean(uid, beanId, next, fail), [uid, beanId])
   useTitle(bean?.name)
+  const [editing, setEditing] = useState(false)
+  const [calibrating, setCalibrating] = useState<Brew | null>(null)
   const back = own ? '#/' : `#/m/${uid}`
   const remove = async () => {
     if (!bean || !confirm(`${bean.name}을(를) 삭제할까요? 팀원들에게서도 사라집니다.`)) return
@@ -38,12 +41,17 @@ export function BeanDetail({ uid, beanId, own, serving }: { uid: string; beanId:
   return (
     <section>
       <BackLink href={back}>{own ? '내 원두' : '원두 목록'}</BackLink>
-      <h2>{bean.name} {bean.isBlend && <span className="pill">블렌드</span>}</h2>
+      {editing && <EditBeanDialog uid={uid} bean={bean} onClose={() => setEditing(false)} />}
+      {calibrating && <CalibrateDialog uid={uid} bean={bean} brew={calibrating} onClose={() => setCalibrating(null)} />}
+      <div className="titlebar">
+        <h2>{bean.name} {bean.isBlend && <span className="pill">블렌드</span>}</h2>
+        {own && <button onClick={() => setEditing(true)}>편집</button>}
+      </div>
       <p className="muted">{[bean.roaster, countryText(bean)].filter(Boolean).join(' · ')}</p>
       <RoastBar level={bean.roastLevel} />
       {bean.cupNotes.length > 0 && <div className="chips">{bean.cupNotes.map((n) => <span key={n} className="pill"><i className="dot" style={{ background: flavorColor(n) }} />{n}</span>)}</div>}
 
-      <Recipes bean={bean} initial={serving === 'hot' ? false : serving === 'iced' ? true : undefined} />
+      <Recipes bean={bean} initial={serving === 'hot' ? false : serving === 'iced' ? true : undefined} onCalibrate={own ? setCalibrating : undefined} />
 
       {bean.memo && (
         <div className="card">
@@ -59,15 +67,13 @@ export function BeanDetail({ uid, beanId, own, serving }: { uid: string; beanId:
         </dl>
       </div>
       {own && (
-        <p className="muted small">
-          수정은 ChatGPT에서 새 JSON을 받아 홈의 가져오기로 다시 올리면 됩니다 · <button className="link danger" onClick={remove}>이 원두 삭제</button>
-        </p>
+        <p className="muted small"><button className="link danger" onClick={remove}>이 원두 삭제</button></p>
       )}
     </section>
   )
 }
 
-export function Recipes({ bean, initial }: { bean: Bean; initial?: boolean }) {
+export function Recipes({ bean, initial, onCalibrate }: { bean: Bean; initial?: boolean; onCalibrate?: (b: Brew) => void }) {
   const servings = ([true, false] as const).filter((iced) => recipeCards(bean, iced).length)
   const [iced, setIced] = useState<boolean>(initial !== undefined && servings.includes(initial as never) ? initial : servings[0] ?? true)
   if (!servings.length) return <p className="muted">레시피가 없습니다.</p>
@@ -81,12 +87,13 @@ export function Recipes({ bean, initial }: { bean: Bean; initial?: boolean }) {
           </button>
         ))}
       </div>
-      {cards.map((b) => <RecipeCard key={b.uuid} bean={bean} first={b} />)}
+      {cards.map((b) => <RecipeCard key={b.uuid} bean={bean} first={b} onCalibrate={onCalibrate} />)}
     </div>
   )
 }
 
-function RecipeCard({ bean, first }: { bean: Bean; first: Brew }) {
+/** onCalibrate가 있으면(내 원두) 'AI 맛 보정' — 지금 고른 드리퍼의 레시피로 */
+function RecipeCard({ bean, first, onCalibrate }: { bean: Bean; first: Brew; onCalibrate?: (b: Brew) => void }) {
   const siblings = dripperSiblings(bean, first)
   const [method, setMethod] = useState(first.method)
   const brew = siblings.find((b) => b.method === method) ?? first
@@ -142,6 +149,7 @@ function RecipeCard({ bean, first }: { bean: Bean; first: Brew }) {
           <button className="link more" onClick={() => setShowNotes(!showNotes)}>{showNotes ? '접기' : '더 보기'}</button>
         </>
       )}
+      {onCalibrate && <button className="calibrate" onClick={() => onCalibrate(brew)}>✨ AI 맛 보정</button>}
     </div>
   )
 }

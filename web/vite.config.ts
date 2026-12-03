@@ -2,12 +2,14 @@ import { readFileSync } from 'node:fs'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// 맥·iOS 앱의 AI로 만들기가 받는 지침(src/ai.ts와 같은 글): 고정 주소 /ai/prompt.md로 배포
+// 맥·iOS 앱이 받는 AI 지침(src/ai.ts와 같은 글): 고정 주소 /ai/prompt.md(AI로 만들기)·/ai/calibrate.md(맛 보정)로 배포
 const appPrompt: Plugin = {
   name: 'app-prompt',
   generateBundle() {
     const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
-    this.emitFile({ type: 'asset', fileName: 'ai/prompt.md', source: read('../ChatGPT_Prompt.md') + '\n\n' + read('./src/ai-rules.md') })
+    const base = read('../ChatGPT_Prompt.md') + '\n\n'
+    this.emitFile({ type: 'asset', fileName: 'ai/prompt.md', source: base + read('./src/ai-rules.md') })
+    this.emitFile({ type: 'asset', fileName: 'ai/calibrate.md', source: base + read('./src/ai-calibrate.md') })
   },
 }
 

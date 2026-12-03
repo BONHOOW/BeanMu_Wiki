@@ -10,7 +10,7 @@ export interface ImportResult { text: string; href?: string }
 
 // 무료 하루 한도(팀 공용). 실제로 답하는 건 거의 3.5 Flash-Lite(500회) — Flash 둘(각 20회)은 혼잡으로 자주 실패해 빼고 셈.
 // 앱이 센 횟수라 실패한 시도(Google은 셈)는 빠짐 → 실제 남은 양보다 조금 많게 보일 수 있음
-const AI_DAILY = 500
+export const AI_DAILY = 500
 // 진행률 기준 — 실측 답변 길이 6,100~8,000자(드리퍼 3개 = 레시피 6개). 드리퍼 수에 비례
 const AI_CHARS = 7500
 const expectedChars = (input: AiInput) => (AI_CHARS * input.equipment.drippers.length) / 3
@@ -50,7 +50,7 @@ function startJob(input: AiInput) {
     .catch((e) => put({ error: String(e?.message ?? e) }))
 }
 
-function useSeconds(since?: number) {
+export function useSeconds(since?: number) {
   const [, tick] = useState(0)
   useEffect(() => {
     if (!since) return

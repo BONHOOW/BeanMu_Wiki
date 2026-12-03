@@ -3,6 +3,7 @@
 // 이 파일은 AI로 만들기 창에서 필요할 때만 불러온다(번들 분리).
 import { AIError, GoogleAIBackend, getAI, getGenerativeModel, type Part } from 'firebase/ai'
 import promptUrl from '../../ChatGPT_Prompt.md?url'
+import calibrate from './ai-calibrate.md?raw'
 import rules from './ai-rules.md?raw'
 import { aiResetText, app } from './firebase'
 import type { Equipment } from './model'
@@ -33,6 +34,14 @@ export async function generateRecipe(input: { url: string; note: string; photos:
   // 근거 없이 지어낸 결과는 보여 주지 않음(실측: 페이지를 못 읽으면 프롬프트 예시 원두를 베껴 냄)
   if (g.pageRead === false && !photos.length) throw new Error('판매 페이지를 읽지 못했습니다. 봉투나 상세페이지 사진을 함께 올려 주세요.')
   if (!g.text.includes('{')) throw new Error('링크·사진에서 원두를 확인하지 못했습니다. 상세페이지 캡처나 봉투 사진을 올려 주세요.')
+  return g
+}
+
+/** AI 맛 보정(모드 B) — 지침 = 프롬프트 + ai-calibrate.md(앱은 배포된 /ai/calibrate.md). 요청문은 model.ts calibrationText */
+export async function calibrateRecipe(text: string, onChars?: (n: number) => void): Promise<Generated> {
+  const system = (await (await fetch(promptUrl)).text()) + '\n\n' + calibrate
+  const g = await ask(system, [{ text }], false, onChars)
+  if (!g.text.includes('{')) throw new Error('보정 레시피를 받지 못했습니다. 다시 시도해 주세요.')
   return g
 }
 

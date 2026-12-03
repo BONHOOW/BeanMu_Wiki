@@ -228,6 +228,79 @@ export function mergeSnapshot(mine: Bean[], backup: Bean[]): Bean[] {
   })
 }
 
+// MARK: - AI 맛 보정 (앱 AIRecipe.calibrate·CalibrateSheet와 같은 요청·저장 규칙)
+
+/** 프리셋 = 프롬프트 '맛 표현별 기본 진단' 제목과 같은 말(모델이 진단표를 그대로 타게). 앱 AIRecipe.tastePresets와 같은 목록 */
+export const TASTE_PRESETS: [string, string[]][] = [
+  ['맛', ['쓴맛이 난다', '떫다 / 입안이 마른다', '시다 / 산미가 날카롭다', '밋밋하다 / 물 같다', '너무 진하다', '단맛이 부족하다']],
+  ['향', ['향이 안 난다', '산미가 향을 가린다', '탄 맛 / 스모키', '여운이 짧다']],
+  ['추출', ['물이 너무 빨리 빠졌다', '물이 너무 늦게 빠졌다']],
+]
+
+export interface Feedback { picks: string[]; memo: string; time: string }
+
+/** 보정 요청문: 원두 한 줄 + 이전 레시피 JSON(가져오기 스키마, 키는 가나다·알파벳순) + 피드백 */
+export function calibrationText(bean: Bean, brew: Brew, f: Feedback): string {
+  const prev = {
+    doseGrams: brew.doseGrams, grind: brew.grind, iceGrams: brew.isIced ? brew.iceGrams : null, iced: brew.isIced, method: brew.method,
+    notes: brew.notes, steps: brew.steps.map((s) => ({ at: timeText(s.atSeconds), grams: s.grams, note: s.note })),
+    time: brew.time, variant: brew.variant, waterGrams: brew.waterGrams, waterTempC: brew.waterTempC,
+  }
+  const info = [bean.name, bean.roaster, bean.country, bean.process, bean.roastLevel].filter(Boolean).join(' / ')
+  return [
+    `원두: ${info}${bean.cupNotes.length ? ` / 컵노트 ${bean.cupNotes.join(', ')}` : ''}`,
+    `이전 레시피:\n${JSON.stringify(prev)}`,
+    `피드백: ${f.picks.length ? f.picks.join(', ') : '(고른 항목 없음 — 메모 참고)'}`,
+    f.memo.trim() && `메모: ${f.memo.trim()}`,
+    f.time.trim() && `실제 추출 시간: ${f.time.trim()}`,
+  ].filter(Boolean).join('\n')
+}
+
+/** "타임모어 C3S 14클릭" → "타임모어 C3S", "홀츠클로츠 E80 35 Step" → "홀츠클로츠 E80" */
+const grinderName = (part: string) => part.replace(/\s+[\d.~–-]+\s*(클릭|step|단계)?\s*(\(추정\))?\s*$/i, '').trim()
+
+/**
+ * AI 보정 결과를 이전 레시피 자리에 맞춘다: 서빙·드리퍼·변형은 이전 그대로, 그라인더는 이전에 있던 것만
+ * (2026-12-03 실측 4건 중 2건이 이전 메모에 적힌 매버릭을 grind에 끼워 넣음 — 지침으로는 안 막혀 코드로)
+ */
+export function fitCalibration(old: Brew, next: Brew): Brew {
+  const had = new Set(grindParts(old.grind).map(grinderName))
+  const kept = grindParts(next.grind).filter((p) => had.has(grinderName(p)))
+  return { ...next, method: old.method, isIced: old.isIced, variant: old.variant, iceGrams: old.isIced ? next.iceGrams : null,
+    grind: had.size && kept.length ? kept.join(' · ') : next.grind }
+}
+
+/**
+ * 보정 결과 저장: 마셔 본 이전 ★는 지우지 않고 ★만 떼어 기록으로(평점을 줬으면 그 값), 새 레시피는 같은 자리(서빙·드리퍼·변형) ★.
+ * 원두 정보는 건드리지 않는다. 바뀐 기록마다 updatedAt을 올려야 앱 동기화가 되돌리지 않음
+ */
+export function applyCalibration(bean: Bean, old: Brew, next: Brew, rating: number | null): Bean {
+  const t = now()
+  const brews = bean.brews.map((b) => (b.uuid === old.uuid ? { ...b, isFavorite: false, rating: rating ?? b.rating, updatedAt: t } : b))
+  return { ...bean, updatedAt: t, brews: [...brews, { ...fitCalibration(old, next), isFavorite: true, rating: 0, date: t, updatedAt: t }] }
+}
+
+/** 보정 미리보기: 바뀐 값만 [항목, 이전, 새] */
+export function recipeChanges(a: Brew, b: Brew): [string, string, string][] {
+  const g = (n: number | null) => (n === null ? '—' : gramsText(n))
+  const c = (n: number | null) => (n === null ? '—' : `${n}℃`)
+  const ga = grindParts(a.grind), gb = grindParts(b.grind)
+  const rows: [string, string, string][] = [
+    ['원두', g(a.doseGrams), g(b.doseGrams)], ['물', g(a.waterGrams), g(b.waterGrams)],
+    ...(a.isIced ? [['얼음', g(a.iceGrams), g(b.iceGrams)] as [string, string, string]] : []),
+    ['온도', c(a.waterTempC), c(b.waterTempC)], ['시간', a.time || '—', b.time || '—'],
+    ...Array.from({ length: Math.max(ga.length, gb.length) }, (_, i) => ['분쇄', ga[i] ?? '—', gb[i] ?? '—'] as [string, string, string]),
+    ['단계', a.steps.map((s) => `${timeText(s.atSeconds)} ${s.grams}`).join(' · '), b.steps.map((s) => `${timeText(s.atSeconds)} ${s.grams}`).join(' · ')],
+  ]
+  return rows.filter(([, x, y]) => x !== y)
+}
+
+/** notes 맨 앞 `**보정 N차**` 섹션(다음 `**` 제목 전까지). 없으면 '' */
+export function calibrationNote(notes: string): string {
+  const m = notes.match(/\*\*보정[^*]*\*\*[\s\S]*?(?=\n\s*\*\*|$)/)
+  return m ? m[0].trim() : ''
+}
+
 // MARK: - 표시
 
 /** 원두 목록 정렬 — 앱과 같은 두 가지. 최신순은 만든 날짜(옛 웹 문서는 createdAt이 없어 updatedAt) */

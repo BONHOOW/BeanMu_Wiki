@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_EQUIPMENT, DRIPPERS, MAX_DRIPPERS, alignImport, canonicalMethod, dripperSiblings, equipmentOf, finalRatioText, flowSplit,
   grindParts, memoHtml, mergeImport, mergeSnapshot, parseImport, parseSnapshot, recipeCards, secondsFrom, sortBeans,
+  applyCalibration, calibrationNote, calibrationText, fitCalibration, recipeChanges,
 } from './model'
 import { FLAVORS, flavorColor, flavorName } from './flavors'
 
@@ -201,5 +202,50 @@ describe('app alignment (2026-12-03)', () => {
     expect(flavorName('Blueberry')).toBe('블루베리')       // 영문 별칭
     expect(flavorName('잘 익은 블루베리')).toBe('블루베리') // 포함
     expect(flavorColor('없는맛')).toBe('#8E8E93')
+  })
+})
+
+describe('AI 맛 보정', () => {
+  const imp = parseImport(example)
+  const bean = { ...imp.bean, id: 'B', updatedAt: '2026-12-01T00:00:00.000Z', brews: imp.brews }
+  const old = imp.brews[0]   // ICED V60 ★
+
+  it('builds the request from the brewed recipe and feedback', () => {
+    const t = calibrationText(bean, old, { picks: ['쓴맛이 난다', '떫다 / 입안이 마른다'], memo: ' 끝맛 텁텁 ', time: '2:50' })
+    expect(t).toContain(`원두: ${bean.name}`)
+    expect(t).toContain('피드백: 쓴맛이 난다, 떫다 / 입안이 마른다')
+    expect(t).toContain('메모: 끝맛 텁텁')
+    expect(t).toContain('실제 추출 시간: 2:50')
+    const prev = JSON.parse(t.split('이전 레시피:\n')[1].split('\n')[0])
+    expect(prev).toMatchObject({ method: old.method, iced: true, grind: old.grind, waterGrams: old.waterGrams })
+    expect(prev.steps[0].at).toBe('0:00')
+  })
+
+  it('keeps the brewed star as a record and stars the new recipe in the same slot', () => {
+    const ai = { ...old, uuid: 'NEW', method: 'v60', isIced: false, variant: '엉뚱', grind: '타임모어 C3S 15클릭', rating: 3 }
+    const out = applyCalibration(bean, old, ai, 4)
+    expect(out.brews).toHaveLength(bean.brews.length + 1)
+    const was = out.brews.find((b) => b.uuid === old.uuid)!, now = out.brews.find((b) => b.uuid === 'NEW')!
+    expect(was).toMatchObject({ isFavorite: false, rating: 4 })
+    expect(was.updatedAt! > '2026-12-02').toBe(true)                  // 앱 동기화가 되돌리지 않게
+    expect(now).toMatchObject({ method: old.method, isIced: true, variant: old.variant, isFavorite: true, rating: 0 })
+    expect(out.name).toBe(bean.name)
+    expect(JSON.stringify(out)).not.toContain('undefined')
+    expect(Object.values(out).includes(undefined)).toBe(false)
+  })
+
+  it('keeps only the grinders the brewed recipe had', () => {
+    const was = { ...old, grind: '타임모어 C3S 13클릭 · S5 PRO 6.1 · 코만단테 C40 23클릭 · 홀츠클로츠 E80 33 Step' }
+    const ai = { ...old, grind: '타임모어 C3S 14클릭 · S5 PRO 6.5 · 코만단테 C40 24클릭 · 홀츠클로츠 E80 35 Step · 매버릭 90클릭' }
+    expect(fitCalibration(was, ai).grind).toBe('타임모어 C3S 14클릭 · S5 PRO 6.5 · 코만단테 C40 24클릭 · 홀츠클로츠 E80 35 Step')
+    expect(fitCalibration({ ...old, grind: '' }, ai).grind).toBe(ai.grind)   // 이전에 분쇄도가 없으면 그대로
+  })
+
+  it('lists only changed values and finds the calibration section', () => {
+    const next = { ...old, waterTempC: (old.waterTempC ?? 0) - 1, grind: old.grind.replace(/14클릭/, '15클릭') }
+    const rows = recipeChanges(old, next)
+    expect(rows.map(([k]) => k)).toEqual(['온도', '분쇄'])
+    expect(calibrationNote('**보정 2차**\n• 변경: 온도 94→93℃\n\n**준비**\n• 린싱')).toBe('**보정 2차**\n• 변경: 온도 94→93℃')
+    expect(calibrationNote('**준비**\n• 린싱')).toBe('')
   })
 })

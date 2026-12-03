@@ -222,6 +222,7 @@ button.sm, label.button.sm { height: 34px; padding: 0 14px; font-size: 14px; }
 .sheet-foot { order: 1; /* 오류 문구는 항상 이 줄 위에 */ display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--line); }
 .sheet-foot > span { flex: 1; min-width: 0; }
 .sheet-foot.end { justify-content: flex-end; }
+@media (min-width: 760px) { .sheet-foot > .primary:last-child { margin-left: auto; } }
 
 /* 점선 상자: AI 사진(붙여넣기 칸 + 미리보기 + 선택 버튼), 앱 백업 파일 */
 .drop { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px; border: 1.5px dashed var(--line); border-radius: var(--r); text-align: center; transition: border-color .15s, background .15s; }
@@ -307,3 +308,26 @@ button.sm, label.button.sm { height: 34px; padding: 0 14px; font-size: 14px; }
 .aipill > button:first-child:hover { background: var(--tint); }
 /* 진행 표시가 떠 있을 때 페이지 맨 아래 내용이 가려지지 않게 */
 body:has(.aipill) main { padding-bottom: 120px; }
+
+/* 원두 편집 · AI 맛 보정 창 (BeanDialogs.tsx) */
+.titlebar p { margin: 2px 0 0; }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+.form-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); font-weight: 600; min-width: 0; }
+.form-grid label.wide { grid-column: 1 / -1; }
+.form-grid label.check { flex-direction: row; align-items: center; gap: 8px; align-self: end; height: 42px; color: var(--ink); font-size: 15px; }
+.form-grid label.check input { width: 18px; height: 18px; accent-color: var(--brand); }
+.form-grid textarea { font-family: inherit; font-size: 14px; }
+.presets { border: none; margin: 0; padding: 0; min-width: 0; }
+.presets legend { padding: 0; margin: 0 0 8px; font-size: 13px; }
+.inline.wrap { flex-wrap: wrap; gap: 12px 20px; }
+.field { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+.field input.short { width: 84px; height: 36px; }
+.rate { display: inline-flex; }
+.rate button { width: 30px; height: 34px; padding: 0; border: none; background: none; color: var(--line); font-size: 20px; }
+.rate button.on { color: var(--cherry); }
+.rate button:hover { background: none; color: var(--cherry); }
+.changes { margin: 0; display: grid; gap: 6px; font-size: 14px; }
+.changes div { display: flex; gap: 12px; } .changes dt { width: 40px; flex: none; color: var(--muted); } .changes dd { margin: 0; min-width: 0; font-family: var(--num); }
+.changes s { text-decoration-thickness: 1px; }
+button.calibrate { margin-top: 12px; width: 100%; }
+@media (max-width: 520px) { .form-grid { grid-template-columns: 1fr; } }
