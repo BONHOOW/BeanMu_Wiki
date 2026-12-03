@@ -305,18 +305,25 @@ extension AIRecipe {
         let json = (try? JSONSerialization.data(withJSONObject: prev, options: [.sortedKeys, .withoutEscapingSlashes])).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
         let info = [bean.name, bean.roaster, bean.country, bean.process, bean.roastLevel].filter { !$0.isEmpty }.joined(separator: " / ")
         let memo = memo.trimmingCharacters(in: .whitespacesAndNewlines), time = time.trimmingCharacters(in: .whitespacesAndNewlines)
+        // 쓸 그라인더를 명시 — 없으면 AI가 프롬프트 기본 5대를 다시 적음(웹 calibrationText와 같은 줄, 2026-12-03 측정 4/8건 → 0/8건)
+        var seen = Set<String>()
+        let grinders = brew.grindParts.map(grinderName).filter { seen.insert($0).inserted }
         return ["원두: \(info)\(bean.cupNotes.isEmpty ? "" : " / 컵노트 \(bean.cupNotes.joined(separator: ", "))")",
                 "이전 레시피:\n\(json)",
+                grinders.isEmpty ? nil : "쓸 그라인더: \(grinders.joined(separator: ", ")) (이전 표기 그대로, 다른 그라인더는 grind·notes 어디에도 적지 말 것)",
                 "피드백: \(picks.isEmpty ? "(고른 항목 없음 — 메모 참고)" : picks.joined(separator: ", "))",
                 memo.isEmpty ? nil : "메모: \(memo)", time.isEmpty ? nil : "실제 추출 시간: \(time)"].compactMap { $0 }.joined(separator: "\n")
     }
 
     /// AI 결과를 이전 레시피 자리에 맞춘다: 서빙·드리퍼·변형은 이전 그대로, 그라인더는 이전에 있던 것만
     /// (2026-12-03 실측 4건 중 2건이 이전 메모의 매버릭을 grind에 끼워 넣음 — 지침으로는 안 막혀 코드로)
+    /// "타임모어 C3S 14클릭" → "타임모어 C3S", "홀츠클로츠 E80 35 Step" → "홀츠클로츠 E80" (웹 grinderName)
+    static func grinderName(_ p: String) -> String {
+        p.replacingOccurrences(of: #"\s+[\d.~–-]+\s*(클릭|[Ss]tep|단계)?\s*(\(추정\))?\s*$"#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+    }
+
     static func fitCalibration(_ next: Brew, to old: Brew) -> Brew {
-        let name = { (p: String) in
-            p.replacingOccurrences(of: #"\s+[\d.~–-]+\s*(클릭|[Ss]tep|단계)?\s*(\(추정\))?\s*$"#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
-        }
+        let name = grinderName
         // 이름이 서로 포함되면 같은 그라인더("코만단테 22클릭"으로 적힌 옛 기록 ↔ AI의 "코만단테 C40 23클릭" — 2026-12-03 실측)
         let had = old.grindParts.map(name)
         let kept = next.grindParts.filter { p in let n = name(p); return had.contains { $0.contains(n) || n.contains($0) } }

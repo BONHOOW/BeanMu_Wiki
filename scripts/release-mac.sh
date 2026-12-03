@@ -38,7 +38,7 @@ echo "버전 $VERSION ($BUILD)"
 
 # 3. Release 빌드 — 인텔·애플 실리콘 둘 다(generic)
 xcodebuild build -scheme BeanMuWiki -configuration Release -destination 'generic/platform=macOS' -derivedDataPath $WORK/dd \
-  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=$CERT PROVISIONING_PROFILE_SPECIFIER= -quiet
+  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=$CERT PROVISIONING_PROFILE_SPECIFIER= CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO -quiet
 APP=$WORK/dd/Build/Products/Release/BeanMuWiki.app
 # Sparkle 안의 XPC 서비스·도우미는 xcodebuild build로는 ad-hoc 서명으로 남는다(Archive·Export만 다시 서명) →
 # Sparkle 문서 'custom workflow' 순서대로 같은 인증서로 다시 서명하고, 바뀐 프레임워크를 품은 앱도 권한 그대로 다시 서명
@@ -50,6 +50,8 @@ codesign -f -s $CERT -o runtime $SP/Updater.app
 codesign -f -s $CERT -o runtime $APP/Contents/Frameworks/Sparkle.framework
 codesign -f -s $CERT -o runtime --preserve-metadata=entitlements,requirements,flags $APP
 codesign --verify --deep --strict $APP
+# 디버그 권한(get-task-allow)이 남으면 다른 프로세스가 앱 메모리(토큰)를 읽을 수 있음 — 0.9.7까지 들어가 있었음(2026-12-03 보안 점검)
+if codesign -d --entitlements :- $APP 2>/dev/null | grep -q "get-task-allow"; then echo "배포 앱에 get-task-allow가 있음 — 중단"; exit 1; fi
 
 # 4. DMG (앱 + 응용 프로그램 바로가기). 지난 버전 DMG는 지우고 최신 하나만
 rm -rf $WORK/dmg && mkdir $WORK/dmg && ditto $APP $WORK/dmg/BeanMuWiki.app && ln -s /Applications $WORK/dmg/Applications

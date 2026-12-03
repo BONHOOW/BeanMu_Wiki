@@ -70,11 +70,11 @@ final class Bean {
         if !brew.isFavorite { brew.isFavorite = true; brew.updatedAt = .now }
     }
 
-    /// "fritz.co.kr/..."처럼 스킴이 없어도 열 수 있게 https를 붙인다.
+    /// "fritz.co.kr/..."처럼 스킴이 없어도 열 수 있게 https를 붙인다. http(s)만 연다(다른 스킴은 다른 앱을 여는 링크가 될 수 있음 — 2026-12-03 보안 점검)
     var pageURL: URL? {
         let s = url.trimmingCharacters(in: .whitespaces)
-        guard !s.isEmpty else { return nil }
-        return URL(string: s.contains("://") ? s : "https://" + s)
+        guard !s.isEmpty, let u = URL(string: s.contains("://") ? s : "https://" + s), ["http", "https"].contains(u.scheme?.lowercased() ?? ""), u.host() != nil else { return nil }
+        return u
     }
 
     /// 사진을 긴 변 maxPixel 이하의 JPEG로 줄인다(EXIF 방향 반영). 이미지가 아니면 nil.

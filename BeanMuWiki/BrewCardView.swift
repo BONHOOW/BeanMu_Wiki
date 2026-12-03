@@ -45,13 +45,19 @@ struct BeanRecipeCard: View {
                 .pickerStyle(.segmented).labelsHidden()
                 .accessibilityIdentifier("recipeDripperPicker")
             }
-            HStack(alignment: .firstTextBaseline, spacing: Theme.s8) {
+            // 한 줄에 안 들어가면(큰 글자·좁은 화면) 두 줄로 — 2026-12-03 아이폰 17e + 아주 큰 글자에서 한 자씩 세로로 깨짐
+            let serving = HStack(alignment: .firstTextBaseline, spacing: Theme.s8) {
                 ServingChip(brew: brew)
                 Text(brew.methodVariantLabel).font(.headline)
+            }
+            let star = HStack(alignment: .firstTextBaseline, spacing: Theme.s8) {
                 Text(brew.isFavorite ? "★ 기준 레시피" : "최근 기록").font(.caption.weight(.semibold))
                     .foregroundStyle(brew.isFavorite ? Color.cherry : Color.muted)
-                Spacer(minLength: 0)
                 if brew.rating > 0 { Stars(rating: brew.rating) }
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.s8) { serving; star }
+                VStack(alignment: .leading, spacing: Theme.s4) { serving; star }
             }
             ConditionStrip(items: brew.conditionItems)
             if !brew.grindParts.isEmpty {
@@ -97,11 +103,14 @@ struct StepRow: View {
     enum Status { case done, current, upcoming }
     let time: String, grams: String, note: String
     var state = Status.upcoming
+    // 시각·g 칸 너비는 글자 크기를 따라 (고정 44·64면 큰 글자에서 잘림)
+    @ScaledMetric(relativeTo: .body) private var timeWidth: CGFloat = 44
+    @ScaledMetric(relativeTo: .title3) private var gramsWidth: CGFloat = 64
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(time).frame(width: 44, alignment: .leading)
-            Text(grams).font(.system(.title3, design: .rounded, weight: .bold)).frame(width: 64, alignment: .trailing)
+            Text(time).frame(width: timeWidth, alignment: .leading)
+            Text(grams).font(.system(.title3, design: .rounded, weight: .bold)).frame(width: gramsWidth, alignment: .trailing)
             let s = PourStep(atSeconds: 0, grams: 0, note: note).flowSplit
             VStack(alignment: .leading, spacing: 4) {
                 if let flow = s.flow { Pill(text: flow) }

@@ -202,7 +202,7 @@ struct FlavorChips: View {
         FlowLayout {
             ForEach(tags, id: \.self) { tag in
                 HStack(spacing: 6) {
-                    Circle().fill(FlavorWheel.color(for: tag)).frame(width: 10, height: 10)
+                    FlavorDot(color: FlavorWheel.color(for: tag))
                     Text(tag).foregroundStyle(Color.ink)
                 }
                 .font(.subheadline)
@@ -218,6 +218,7 @@ struct FlavorChips: View {
 struct RoastBar: View {
     let level: String
     var height: CGFloat = 6
+    @Environment(\.colorScheme) private var scheme
 
     private static let order = BeanOptions.roastLevels.flatMap(\.options).map(\.name)   // 라이트 → 베리 다크
     private var index: Int? { Self.order.firstIndex(of: level) }
@@ -228,12 +229,23 @@ struct RoastBar: View {
             let color = BeanOptions.option(named: level, in: BeanOptions.roastLevels)?.color ?? .bean
             HStack(spacing: 3) {
                 ForEach(0..<5, id: \.self) { i in
+                    // 다크 모드: 다크·베리 다크 원두색이 카드에 묻히지 않게 채운 칸을 밝게(웹 .roast i.on과 같음)
                     Capsule().fill(i < filled ? color : Color.cardTint).frame(height: height)
+                        .brightness(scheme == .dark && i < filled ? 0.18 : 0)
                 }
             }
             .frame(width: 5 * 12 + 4 * 3)
             .accessibilityLabel("로스팅 \(level)")
         }
+    }
+}
+
+/// 컵노트 색 점 — 옅은 테두리로 밝은 색(자스민)·짙은 색(블랙베리) 둘 다 배경에서 보이게(웹 .dot과 같음)
+struct FlavorDot: View {
+    let color: Color
+    var body: some View {
+        Circle().fill(color).frame(width: 10, height: 10)
+            .overlay(Circle().strokeBorder(Color.primary.opacity(0.22), lineWidth: 0.75))
     }
 }
 
@@ -243,7 +255,7 @@ struct FlavorDots: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            ForEach(tags.prefix(8), id: \.self) { Circle().fill(FlavorWheel.color(for: $0)).frame(width: 10, height: 10) }
+            ForEach(tags.prefix(8), id: \.self) { FlavorDot(color: FlavorWheel.color(for: $0)) }
         }
     }
 }

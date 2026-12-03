@@ -112,6 +112,15 @@ struct ModelTests {
         #expect(try context.fetch(FetchDescriptor<Tombstone>()).count == 1)   // 지운 것은 다른 기기에도 전파
     }
 
+    /// 판매 링크는 http(s)만 연다 (2026-12-03 보안 점검)
+    @Test func pageURLOnlyWeb() {
+        let b = Bean(name: "x")
+        b.url = "fritz.co.kr/shop"; #expect(b.pageURL?.absoluteString == "https://fritz.co.kr/shop")
+        b.url = "javascript://alert(1)"; #expect(b.pageURL == nil)
+        b.url = "file:///etc/passwd"; #expect(b.pageURL == nil)
+        b.url = "https://"; #expect(b.pageURL == nil)
+    }
+
     /// AI 맛 보정 (웹 model.test.ts 'AI 맛 보정'과 같은 규칙): 요청문 · 자리·그라인더 고정 · 이전 ★는 기록으로 · 원두 정보 그대로
     @Test func calibrationKeepsBrewedStarAndSlot() throws {
         let container = try makeContainer(); let context = container.mainContext
@@ -120,6 +129,7 @@ struct ModelTests {
         let text = AIRecipe.calibrationText(bean: bean, brew: old, picks: ["쓴맛이 난다"], memo: " 텁텁 ", time: "")
         #expect(text.contains("피드백: 쓴맛이 난다") && text.contains("메모: 텁텁") && !text.contains("실제 추출 시간"))
         #expect(text.contains(#""grind":"타임모어 C3S 13클릭 · S5 PRO 6.1""#) && text.contains(#""iced":true"#))
+        #expect(text.contains("쓸 그라인더: 타임모어 C3S, S5 PRO (이전 표기 그대로"))
         // AI가 드리퍼를 바꾸고 iced를 빠뜨리고 매버릭을 끼워 넣어도 이전 자리·얼음·그라인더로
         let dto = try #require(BeanImport.parse(#"{"bean": {"name": "보정", "country": "엉뚱"}, "brews": [{"method": "V60 NEO", "doseGrams": 20, "waterGrams": 180, "iceGrams": 120, "waterTempC": 93, "grind": "타임모어 C3S 14클릭 · S5 PRO 6.5 · 매버릭 90클릭", "isFavorite": true}]}"#).brews?.first)
         let next = AIRecipe.fitCalibration(BeanImport.makeBrew(dto), to: old)
