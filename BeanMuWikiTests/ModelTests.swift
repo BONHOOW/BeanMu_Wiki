@@ -125,6 +125,9 @@ struct ModelTests {
         let next = AIRecipe.fitCalibration(BeanImport.makeBrew(dto), to: old)
         #expect(next.method == "V60" && next.isIced && next.iceGrams == 120 && next.grind == "타임모어 C3S 14클릭 · S5 PRO 6.5")
         #expect(AIRecipe.changes(from: old, to: next).map(\.label) == ["온도", "분쇄", "분쇄"])
+        let legacy = BeanImport.makeBrew(dto); let short = Brew(); short.grind = "코만단테 22클릭"; short.isIced = true
+        legacy.grind = "타임모어 C3S 13클릭 · 코만단테 C40 23클릭 · 매버릭 85클릭"
+        #expect(AIRecipe.fitCalibration(legacy, to: short).grind == "코만단테 C40 23클릭")   // 짧게 적힌 옛 이름도 같은 그라인더
         AIRecipe.applyCalibration(next, replacing: old, rating: 4, in: context)
         try context.save()
         #expect(bean.brews.count == 2 && bean.country.isEmpty)

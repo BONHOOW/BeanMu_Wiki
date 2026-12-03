@@ -264,11 +264,12 @@ const grinderName = (part: string) => part.replace(/\s+[\d.~–-]+\s*(클릭|ste
  * (2026-12-03 실측 4건 중 2건이 이전 메모에 적힌 매버릭을 grind에 끼워 넣음 — 지침으로는 안 막혀 코드로)
  */
 export function fitCalibration(old: Brew, next: Brew): Brew {
-  const had = new Set(grindParts(old.grind).map(grinderName))
-  const kept = grindParts(next.grind).filter((p) => had.has(grinderName(p)))
+  // 이름이 서로 포함되면 같은 그라인더("코만단테 22클릭"으로 적힌 옛 기록 ↔ AI의 "코만단테 C40 23클릭" — 2026-12-03 앱 실측)
+  const had = grindParts(old.grind).map(grinderName)
+  const kept = grindParts(next.grind).filter((p) => { const n = grinderName(p); return had.some((h) => h.includes(n) || n.includes(h)) })
   // AI가 iced를 빠뜨리면 parseImport가 얼음을 null로 둠 → 이전 얼음 유지
   return { ...next, method: old.method, isIced: old.isIced, variant: old.variant, iceGrams: old.isIced ? next.iceGrams ?? old.iceGrams : null,
-    grind: had.size && kept.length ? kept.join(' · ') : next.grind }
+    grind: had.length && kept.length ? kept.join(' · ') : next.grind }
 }
 
 /**

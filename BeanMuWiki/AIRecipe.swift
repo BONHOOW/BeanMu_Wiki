@@ -317,7 +317,9 @@ extension AIRecipe {
         let name = { (p: String) in
             p.replacingOccurrences(of: #"\s+[\d.~–-]+\s*(클릭|[Ss]tep|단계)?\s*(\(추정\))?\s*$"#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
         }
-        let had = Set(old.grindParts.map(name)), kept = next.grindParts.filter { had.contains(name($0)) }
+        // 이름이 서로 포함되면 같은 그라인더("코만단테 22클릭"으로 적힌 옛 기록 ↔ AI의 "코만단테 C40 23클릭" — 2026-12-03 실측)
+        let had = old.grindParts.map(name)
+        let kept = next.grindParts.filter { p in let n = name(p); return had.contains { $0.contains(n) || n.contains($0) } }
         next.method = old.method; next.isIced = old.isIced; next.variant = old.variant
         if !old.isIced { next.iceGrams = nil } else if next.iceGrams == nil { next.iceGrams = old.iceGrams }   // AI가 iced를 빠뜨리면 변환 때 얼음이 빠짐
         if !had.isEmpty, !kept.isEmpty { next.grind = kept.joined(separator: " · ") }
