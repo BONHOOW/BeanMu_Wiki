@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_EQUIPMENT, DRIPPERS, MAX_DRIPPERS, alignImport, canonicalMethod, dripperSiblings, equipmentOf, finalRatioText, flowSplit,
   grindParts, memoHtml, mergeImport, mergeSnapshot, parseImport, parseSnapshot, recipeCards, secondsFrom, sortBeans,
-  applyCalibration, calibrationNote, calibrationText, fitCalibration, recipeChanges,
+  applyCalibration, beanOf, calibrationNote, calibrationText, fitCalibration, recipeChanges, safePhoto,
 } from './model'
 import { FLAVORS, flavorColor, flavorName } from './flavors'
 
@@ -216,6 +216,7 @@ describe('AI 맛 보정', () => {
     expect(t).toContain('피드백: 쓴맛이 난다, 떫다 / 입안이 마른다')
     expect(t).toContain('메모: 끝맛 텁텁')
     expect(t).toContain('실제 추출 시간: 2:50')
+    expect(t).toContain(`쓸 그라인더: ${grindParts(old.grind).map((p) => p.replace(/\s+[\d.~–-]+\s*(클릭|step|단계)?\s*$/i, '')).join(', ')}`)
     const prev = JSON.parse(t.split('이전 레시피:\n')[1].split('\n')[0])
     expect(prev).toMatchObject({ method: old.method, iced: true, grind: old.grind, waterGrams: old.waterGrams })
     expect(prev.steps[0].at).toBe('0:00')
@@ -249,5 +250,22 @@ describe('AI 맛 보정', () => {
     expect(rows.map(([k]) => k)).toEqual(['온도', '분쇄'])
     expect(calibrationNote('**보정 2차**\n• 변경: 온도 94→93℃\n\n**준비**\n• 린싱')).toBe('**보정 2차**\n• 변경: 온도 94→93℃')
     expect(calibrationNote('**준비**\n• 린싱')).toBe('')
+  })
+})
+
+describe('reading Firestore docs (2026-12-03 보안 점검)', () => {
+  it('fixes types so one malformed doc cannot break viewers', () => {
+    const b = beanOf('X', { name: 7, cupNotes: '꽃향', memo: 3, brews: [{ steps: 'x', rating: 'a' }, null, 'junk'], url: 5 })
+    expect(b).toMatchObject({ id: 'X', name: '(이름 없음)', cupNotes: [], memo: '', url: '', isBlend: false })
+    expect(b.brews).toHaveLength(1)
+    expect(b.brews[0]).toMatchObject({ steps: [], rating: 0, doseGrams: null, isFavorite: false })
+    expect(memoHtml(b.memo)).toBe('')
+    expect(recipeCards(b, false)).toHaveLength(1)
+    expect(beanOf('Y', null).brews).toEqual([])
+  })
+  it('keeps only Google profile photos', () => {
+    expect(safePhoto('https://lh3.googleusercontent.com/a/abc')).toBe('https://lh3.googleusercontent.com/a/abc')
+    expect(safePhoto('https://evil.example/pixel.gif')).toBe('')
+    expect(safePhoto(42)).toBe('')
   })
 })

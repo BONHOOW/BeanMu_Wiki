@@ -2,6 +2,7 @@
 import type { User } from 'firebase/auth'
 import { useMemo, useState } from 'react'
 import { BackLink, useLive, useLoad, useTitle } from './App'
+import { Sheet } from './BeanDialogs'
 import { ImportDialog, type ImportResult, openImport, useAi } from './ImportPage'
 import { FlavorDots, RoastBar } from './BeanViews'
 import { getMember, watchBeans } from './firebase'
@@ -51,6 +52,24 @@ function applyFacet(beans: Bean[], f: Facet): Bean[] {
 
 const setFacet = (base: string, f: Facet) => { location.hash = f === 'all' ? base : `${base}?f=${encodeURIComponent(f)}` }
 
+/** 분류 목록 — 넓은 화면은 왼쪽 사이드바, 좁은 화면은 '분류' 버튼으로 여는 시트(기본 드롭다운 대신) */
+function FacetList({ groups, current, onPick }: { groups: [string, FacetItem[]][]; current: Facet; onPick: (f: Facet) => void }) {
+  return (
+    <>
+      {groups.map(([group, items]) => (
+        <div key={group} className="facet-group">
+          <h4>{group}</h4>
+          {items.map((i) => (
+            <button key={i.key} className={`facet ${i.indent ? 'indent' : ''} ${i.key === current ? 'on' : ''}`} aria-pressed={i.key === current} onClick={() => onPick(i.key)}>
+              <span>{i.label}</span><span className="count">{i.count}</span>
+            </button>
+          ))}
+        </div>
+      ))}
+    </>
+  )
+}
+
 /** 정렬은 이 브라우저에 기억(앱은 기기마다 @AppStorage). 기본 최신순 */
 function useSort(): [BeanSort, (s: BeanSort) => void] {
   const [sort, set] = useState<BeanSort>(() => { try { return localStorage.getItem('beanSort') === 'name' ? 'name' : 'recent' } catch { return 'recent' } })
@@ -65,6 +84,7 @@ export function Library({ uid, user, facet }: { uid: string; user?: User; facet:
   const data = list && ([member ?? null, list] as const)
   const [q, setQ] = useState('')
   const [sort, setSort] = useSort()
+  const [picking, setPicking] = useState(false)
   const importing = useAi((s) => s.open)
   useTitle(own ? undefined : data?.[0]?.name)
   const [done, setDone] = useState<ImportResult | null>(null)
@@ -92,18 +112,12 @@ export function Library({ uid, user, facet }: { uid: string; user?: User; facet:
   return (
     <div className="library">
       {dialog}
-      <aside className="facets">
-        {groups.map(([group, items]) => (
-          <div key={group}>
-            <h4>{group}</h4>
-            {items.map((i) => (
-              <button key={i.key} className={`facet ${i.indent ? 'indent' : ''} ${i.key === current.key ? 'on' : ''}`} onClick={() => setFacet(base, i.key)}>
-                <span>{i.label}</span><span className="count">{i.count}</span>
-              </button>
-            ))}
-          </div>
-        ))}
-      </aside>
+      <aside className="facets"><FacetList groups={groups} current={current.key} onPick={(k) => setFacet(base, k)} /></aside>
+      {picking && (
+        <Sheet title="분류" onClose={() => setPicking(false)}>
+          <div className="facet-sheet"><FacetList groups={groups} current={current.key} onPick={(k) => { setPicking(false); setFacet(base, k) }} /></div>
+        </Sheet>
+      )}
 
       <section className="grow">
         {!own && <BackLink href="#/team">팀원</BackLink>}
@@ -120,19 +134,16 @@ export function Library({ uid, user, facet }: { uid: string; user?: User; facet:
           <p className="banner ok">{done.text} {done.href && <a href={done.href}>보기 ›</a>}
             <button className="link" onClick={() => setDone(null)} aria-label="닫기">✕</button></p>
         )}
-        <select className="facet-select" value={current.key} onChange={(e) => setFacet(base, e.target.value)} aria-label="분류">
-          {groups.map(([group, items]) => (
-            <optgroup key={group} label={group}>
-              {items.map((i) => <option key={i.key} value={i.key}>{i.indent ? '　' : ''}{i.label} ({i.count})</option>)}
-            </optgroup>
-          ))}
-        </select>
+        <button className="facet-pick" onClick={() => setPicking(true)} aria-haspopup="dialog">
+          <span className="muted">분류</span><b>{current.label}</b><span className="count">{current.count}</span><span className="chev" aria-hidden>▾</span>
+        </button>
         <div className="searchbar">
-          <input type="search" placeholder="원두, 로스터리, 원산지, 가공, 컵노트" value={q} onChange={(e) => setQ(e.target.value)} />
-          <select value={sort} onChange={(e) => setSort(e.target.value as BeanSort)} aria-label="정렬">
-            <option value="recent">최신순</option>
-            <option value="name">이름순</option>
-          </select>
+          <input type="search" placeholder="원두, 로스터리, 원산지, 가공, 컵노트" value={q} onChange={(e) => setQ(e.target.value)} aria-label="검색" />
+          <div className="seg sort" role="group" aria-label="정렬">
+            {([['recent', '최신순'], ['name', '이름순']] as const).map(([k, label]) => (
+              <button key={k} className={sort === k ? 'on' : ''} aria-pressed={sort === k} onClick={() => setSort(k as BeanSort)}>{label}</button>
+            ))}
+          </div>
         </div>
         {(current.key !== 'all' || q) && <h3 className="section">{current.label}{q && ` · "${q}"`} <span className="muted">{recipeMode ? '' : `${shown.length}개`}</span></h3>}
 

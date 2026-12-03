@@ -14,7 +14,7 @@ export function RoastBar({ level }: { level: string }) {
   const filled = Math.ceil(((i + 1) * 5) / 7)   // 7단계 → 5칸, 앱 RoastBar와 같은 올림
   return (
     <span className="roast" title={level}>
-      {[0, 1, 2, 3, 4].map((k) => <i key={k} style={{ background: k < filled ? roastColor(level) : undefined }} />)}
+      {[0, 1, 2, 3, 4].map((k) => <i key={k} className={k < filled ? 'on' : undefined} style={{ background: k < filled ? roastColor(level) : undefined }} />)}
       <span className="small muted">{level}</span>
     </span>
   )
@@ -63,7 +63,7 @@ export function BeanDetail({ uid, beanId, own, serving }: { uid: string; beanId:
         <h3 className="cardtitle">원산지</h3>
         <dl className="info">
           {info.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
-          {/^https?:\/\//.test(bean.url) && <div><dt>판매 페이지</dt><dd><a href={bean.url} target="_blank" rel="noreferrer">{new URL(bean.url).host}</a></dd></div>}
+          {/^https?:\/\//.test(bean.url) && URL.canParse(bean.url) && <div><dt>판매 페이지</dt><dd><a href={bean.url} target="_blank" rel="noreferrer">{new URL(bean.url).host}</a></dd></div>}
         </dl>
       </div>
       {own && (
@@ -82,7 +82,7 @@ export function Recipes({ bean, initial, onCalibrate }: { bean: Bean; initial?: 
     <div className="recipes">
       <div className="tabs">
         {servings.map((s) => (
-          <button key={String(s)} className={`tab ${s ? 'iced' : 'hot'} ${s === iced ? 'on' : ''}`} onClick={() => setIced(s)}>
+          <button key={String(s)} className={`tab ${s ? 'iced' : 'hot'} ${s === iced ? 'on' : ''}`} aria-pressed={s === iced} onClick={() => setIced(s)}>
             {s ? 'ICED' : 'HOT'}
           </button>
         ))}
@@ -113,7 +113,7 @@ function RecipeCard({ bean, first, onCalibrate }: { bean: Bean; first: Brew; onC
       {siblings.length > 1 && (
         <div className="seg">
           {siblings.map((s) => (
-            <button key={s.uuid} className={s.method === brew.method ? 'on' : ''} onClick={() => setMethod(s.method)}>{s.method}</button>
+            <button key={s.uuid} className={s.method === brew.method ? 'on' : ''} aria-pressed={s.method === brew.method} onClick={() => setMethod(s.method)}>{s.method}</button>
           ))}
         </div>
       )}

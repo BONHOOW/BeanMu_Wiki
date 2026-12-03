@@ -1,5 +1,5 @@
 import { onAuthStateChanged, type User } from 'firebase/auth'
-import { useEffect, useState } from 'react'
+import { Component, type ReactNode, useEffect, useState } from 'react'
 import { BeanDetail } from './BeanViews'
 import { ADMIN_EMAIL, addInvite, auth, isInvited, listInvites, listMembers, logOut, removeInvite, signIn, touchMember, type Member } from './firebase'
 import { Guide } from './Guide'
@@ -27,6 +27,17 @@ function useRoute(): Route {
     return () => removeEventListener('hashchange', on)
   }, [])
   return route
+}
+
+/** 화면 하나를 그리다 오류가 나도 앱 전체가 흰 화면이 되지 않게(다른 화면으로 가면 다시 그림 — key가 주소) */
+class Guard extends Component<{ children: ReactNode }, { error: boolean }> {
+  state = { error: false }
+  static getDerivedStateFromError() { return { error: true } }
+  render() {
+    return this.state.error
+      ? <div className="card"><h3>이 화면을 그리지 못했습니다</h3><p className="muted">데이터 모양이 예상과 달라 멈췄습니다. 다른 화면으로 갔다가 다시 와 보고, 계속되면 관리자에게 알려 주세요.</p><a className="button" href="#/">내 원두로</a></div>
+      : this.props.children
+  }
 }
 
 export function App() {
@@ -74,7 +85,7 @@ export function App() {
           </button>
         </nav>
       </header>
-      <main>{body}</main>
+      <main><Guard key={location.hash}>{body}</Guard></main>
       {/* 다른 화면이면 홈으로 옮긴 뒤 열기(이동하면 창이 닫히는 규칙보다 뒤에 열어야 함) */}
       <AiPill onOpen={() => {
         if (home) return openImport('ai')

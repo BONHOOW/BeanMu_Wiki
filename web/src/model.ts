@@ -228,6 +228,34 @@ export function mergeSnapshot(mine: Bean[], backup: Bean[]): Bean[] {
   })
 }
 
+// MARK: - Firestore 문서 읽기
+
+const list = (v: unknown): any[] => (Array.isArray(v) ? v : [])
+
+/**
+ * Firestore 문서 → Bean. 규칙은 모양을 대략만 보므로(본인 문서엔 무엇이든 쓸 수 있음) 보는 쪽에서 타입을 맞춘다 —
+ * 틀린 문서 하나로 팀원 화면이 통째로 깨지지 않게(2026-12-03 보안 점검). 모르는 키는 버리지 않고 아는 키만 바로잡는다
+ */
+export function beanOf(id: string, d: any): Bean {
+  const s = (k: string) => str(d?.[k])
+  return {
+    id, name: s('name') || '(이름 없음)', roaster: s('roaster'), country: s('country'), region: s('region'), farm: s('farm'), altitude: s('altitude'),
+    variety: s('variety'), process: s('process'), roastLevel: s('roastLevel'), url: s('url'), memo: s('memo'),
+    cupNotes: list(d?.cupNotes).map(str).filter(Boolean), isBlend: d?.isBlend === true,
+    updatedAt: s('updatedAt') || EPOCH, ...(s('createdAt') ? { createdAt: s('createdAt') } : {}),
+    brews: list(d?.brews).filter((r) => r && typeof r === 'object').map((r: any): Brew => ({
+      uuid: str(r.uuid) || uuid(), date: str(r.date) || EPOCH, method: str(r.method), isIced: r.isIced === true,
+      doseGrams: num(r.doseGrams), waterGrams: num(r.waterGrams), iceGrams: num(r.iceGrams), waterTempC: num(r.waterTempC),
+      grind: str(r.grind), time: str(r.time), notes: str(r.notes), variant: str(r.variant), isFavorite: r.isFavorite === true, rating: num(r.rating) ?? 0,
+      steps: list(r.steps).map((x: any) => ({ atSeconds: num(x?.atSeconds) ?? 0, grams: num(x?.grams) ?? 0, note: str(x?.note) })),
+      ...(str(r.updatedAt) ? { updatedAt: str(r.updatedAt) } : {}),
+    })),
+  }
+}
+
+/** 회원 사진은 Google 프로필 사진 주소만(다른 주소는 보는 사람 IP를 남기는 추적 이미지가 될 수 있음) */
+export const safePhoto = (url: unknown) => (/^https:\/\/lh[0-9]+\.googleusercontent\.com\//.test(str(url)) ? str(url) : '')
+
 // MARK: - AI 맛 보정 (앱 AIRecipe.calibrate·CalibrateSheet와 같은 요청·저장 규칙)
 
 /** 프리셋 = 프롬프트 '맛 표현별 기본 진단' 제목과 같은 말(모델이 진단표를 그대로 타게). 앱 AIRecipe.tastePresets와 같은 목록 */
@@ -247,9 +275,12 @@ export function calibrationText(bean: Bean, brew: Brew, f: Feedback): string {
     time: brew.time, variant: brew.variant, waterGrams: brew.waterGrams, waterTempC: brew.waterTempC,
   }
   const info = [bean.name, bean.roaster, bean.country, bean.process, bean.roastLevel].filter(Boolean).join(' / ')
+  // 쓸 그라인더를 명시 — 없으면 AI가 프롬프트 기본 5대를 다시 적음(2026-12-03 8건 측정: 명시 전 4건 → 명시 후 0건)
+  const grinders = [...new Set(grindParts(brew.grind).map(grinderName))]
   return [
     `원두: ${info}${bean.cupNotes.length ? ` / 컵노트 ${bean.cupNotes.join(', ')}` : ''}`,
     `이전 레시피:\n${JSON.stringify(prev)}`,
+    grinders.length && `쓸 그라인더: ${grinders.join(', ')} (이전 표기 그대로, 다른 그라인더는 grind·notes 어디에도 적지 말 것)`,
     `피드백: ${f.picks.length ? f.picks.join(', ') : '(고른 항목 없음 — 메모 참고)'}`,
     f.memo.trim() && `메모: ${f.memo.trim()}`,
     f.time.trim() && `실제 추출 시간: ${f.time.trim()}`,

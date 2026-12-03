@@ -10,11 +10,11 @@ import {
 } from './model'
 
 /** 가운데 카드(휴대폰은 아래 시트) 창 — ImportDialog와 같은 모양. busy면 닫기 막음 */
-function Sheet({ title, sub, busy, onClose, children }: { title: string; sub?: string; busy?: boolean; onClose: () => void; children: ReactNode }) {
+export function Sheet({ title, sub, busy, onClose, children }: { title: string; sub?: string; busy?: boolean; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => { ref.current?.showModal() }, [])
+  useEffect(() => { ref.current?.showModal(); ref.current?.focus() }, [])   // 첫 버튼(닫기)이 아니라 창에 포커스
   return (
-    <dialog ref={ref} className="sheet" onClose={onClose} onCancel={(e) => busy && e.preventDefault()}
+    <dialog ref={ref} className="sheet" tabIndex={-1} onClose={onClose} onCancel={(e) => busy && e.preventDefault()}
       onClick={(e) => e.target === ref.current && !busy && ref.current?.close()}>
       <div className="sheet-body">
         <div className="titlebar">
@@ -61,21 +61,23 @@ export function EditBeanDialog({ uid, bean, onClose }: { uid: string; bean: Bean
     <Sheet title="원두 편집" busy={busy} onClose={onClose}>
       <div className="form-grid">
         <label className="wide">원두 이름<input value={f.name} onChange={set('name')} /></label>
-        {FIELDS.map((k) => (
-          <label key={k} className={k === 'url' ? 'wide' : ''}>{LABELS[k]}
+        {FIELDS.filter((k) => k !== 'url').map((k) => (
+          <label key={k}>{LABELS[k]}
             <input value={f[k]} onChange={set(k)} list={k === 'roaster' || k === 'country' || k === 'variety' || k === 'process' ? `dl-${k}` : undefined}
-              type={k === 'url' ? 'url' : 'text'} placeholder={k === 'country' ? '블렌드는 "콜롬비아 · 브라질"' : k === 'altitude' ? '예: 1,900~2,100m' : ''} />
+              placeholder={k === 'country' ? '블렌드는 "콜롬비아 · 브라질"' : k === 'altitude' ? '예: 1,900~2,100m' : ''} />
           </label>
         ))}
-        <label>배전도
-          <select value={f.roastLevel} onChange={set('roastLevel')}>
-            <option value="">모름</option>
-            {ROAST_LEVELS.map(([n]) => <option key={n}>{n}</option>)}
-            {f.roastLevel && !ROAST_LEVELS.some(([n]) => n === f.roastLevel) && <option>{f.roastLevel}</option>}
-          </select>
-        </label>
         <label className="check"><input type="checkbox" checked={blend} onChange={(e) => setBlend(e.target.checked)} />블렌드</label>
+        <fieldset className="wide">
+          <legend>배전도</legend>
+          <div className="checks">
+            {[['', '모름'], ...ROAST_LEVELS.map(([n]) => [n, n]), ...(f.roastLevel && !ROAST_LEVELS.some(([n]) => n === f.roastLevel) ? [[f.roastLevel, f.roastLevel]] : [])].map(([v, label]) => (
+              <label key={label}><input type="radio" name="roast" checked={f.roastLevel === v} onChange={() => setF((p) => ({ ...p, roastLevel: v }))} />{label}</label>
+            ))}
+          </div>
+        </fieldset>
         <label className="wide"><span>컵노트 <span className="muted">(쉼표로 구분)</span></span><input value={f.cupNotes} onChange={set('cupNotes')} placeholder="자스민, 레몬, 홍차" /></label>
+        <label className="wide">{LABELS.url}<input type="url" value={f.url} onChange={set('url')} placeholder="https://…" /></label>
         <label className="wide">메모<textarea rows={6} value={f.memo} onChange={set('memo')} /></label>
       </div>
       {(['roaster', 'country', 'variety', 'process'] as const).map((k) => (

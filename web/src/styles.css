@@ -43,8 +43,9 @@ button, a.button, label.button {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none;
   height: var(--h); padding: 0 16px; border-radius: 10px; border: 1px solid var(--line);
   font: inherit; font-weight: 600; white-space: nowrap; color: var(--ink); background: var(--card);
-  cursor: pointer; transition: background .15s, filter .15s, transform .05s; text-decoration: none;
+  cursor: pointer; transition: background .15s, filter .15s, transform .05s; text-decoration: none; touch-action: manipulation;
 }
+label, summary, a { touch-action: manipulation; }
 button:hover, a.button:hover, label.button:hover { background: var(--tint); text-decoration: none; }
 button:active, a.button:active, label.button:active { transform: translateY(1px); }
 button:disabled, label.button.disabled { opacity: .45; cursor: default; pointer-events: none; }
@@ -114,20 +115,29 @@ a.row:hover { background: color-mix(in srgb, var(--tint) 60%, var(--card)); text
   display: inline-flex; align-items: center; justify-content: center; font-weight: 700; color: var(--muted); }
 .inline { display: flex; gap: 8px; align-items: center; }
 .searchbar { display: flex; gap: 8px; margin: 8px 0 4px; }
-.searchbar select { width: auto; flex: none; padding-right: 8px; }
+.searchbar .seg { margin: 0; flex: none; height: 42px; align-items: center; }
+.searchbar .seg button { flex: none; height: 36px; padding: 0 12px; }
 .empty { text-align: center; padding: 28px 16px; color: var(--muted); }
 
 .pill { display: inline-flex; align-items: center; font-size: 12px; line-height: 1.6; padding: 1px 8px; border-radius: 999px; background: var(--tint); margin-left: 6px; white-space: nowrap; font-weight: 500; }
 .pill.ok { background: color-mix(in srgb, var(--brand) 16%, transparent); color: var(--brand); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
 .chips .pill { margin: 0; }
-.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px rgb(128 128 128 / .3); }
 .pill .dot { margin-right: 6px; }
 .dots { display: inline-flex; gap: 4px; margin-right: 8px; vertical-align: -1px; }
 .pill.grind { font-weight: 600; }
 .pill.flow { background: color-mix(in srgb, var(--brand) 16%, transparent); color: var(--brand); font-weight: 600; margin: 0 6px 0 0; }
 .roast { display: inline-flex; align-items: center; gap: 2px; flex: none; }
-.roast i { width: 12px; height: 6px; border-radius: 3px; background: var(--tint); }
+.roast i { width: 12px; height: 6px; border-radius: 3px; background: var(--tint); box-shadow: inset 0 0 0 1px rgb(128 128 128 / .22); }
+.row.bean .roast .small { width: 5.8em; }
+/* 다크 모드: 다크 배전도(#452D1C 등)·짙은 컵노트(블랙베리)가 카드에 묻히지 않게 */
+:root[data-theme="dark"] .roast i.on { filter: brightness(1.7); }
+:root[data-theme="dark"] .dot { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .28); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .roast i.on { filter: brightness(1.7); }
+  :root:not([data-theme="light"]) .dot { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .28); }
+}
 .roast .small { margin-left: 6px; }
 
 /* ── 라이브러리(홈) ── */
@@ -139,10 +149,17 @@ a.row:hover { background: color-mix(in srgb, var(--tint) 60%, var(--card)); text
 .facet { height: auto; width: 100%; justify-content: space-between; gap: 8px; text-align: left; background: none; border: none; padding: 7px 10px; border-radius: var(--r-s); font-size: 14px; font-weight: 400; }
 .facet span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .facet.indent { padding-left: 24px; }
-.facet.on, .facet.on:hover { background: var(--cta); color: var(--on-cta); font-weight: 600; }
+.facet.on, .facet.on:hover { background: color-mix(in srgb, var(--brand) 14%, transparent); color: var(--brand); font-weight: 600; }
 .facet .count { color: var(--muted); font-variant-numeric: tabular-nums; }
 .facet.on .count { color: inherit; }
-.facet-select { display: none; }
+/* 좁은 화면: 분류 버튼 → 시트(사이드바와 같은 목록) */
+.facet-pick { display: none; width: 100%; justify-content: flex-start; gap: 8px; margin: 12px 0 0; font-weight: 500; }
+.facet-pick b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.facet-pick .count { color: var(--muted); font-variant-numeric: tabular-nums; }
+.facet-pick .chev { margin-left: auto; color: var(--muted); }
+.facet-sheet .facet-group h4 { font-size: 12px; color: var(--muted); margin: 16px 10px 4px; font-weight: 600; }
+.facet-sheet .facet-group:first-child h4 { margin-top: 0; }
+.facet-sheet .facet { min-height: 44px; font-size: 15px; }
 .welcome .card h3 { margin: 0 0 6px; }
 .steps-guide { padding-left: 20px; margin: 12px 0 16px; }
 .steps-guide li { margin: 6px 0; }
@@ -206,6 +223,7 @@ a.row:hover { background: color-mix(in srgb, var(--tint) 60%, var(--card)); text
 /* ── 가져오기 창: 데스크톱은 가운데 카드, 휴대폰은 아래에서 올라오는 시트 ── */
 dialog.sheet { border: 1px solid var(--line); border-radius: var(--r-l); padding: 0; background: var(--card); color: var(--ink);
   width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 64px); box-shadow: 0 20px 60px rgb(0 0 0 / .3); }
+dialog.sheet:focus, dialog.sheet:focus-visible { outline: none; box-shadow: 0 20px 60px rgb(0 0 0 / .3); }
 dialog.sheet::backdrop { background: rgb(0 0 0 / .45); backdrop-filter: blur(2px); }
 /* 창 안은 gap 하나로만 띄움 — 문단 기본 여백이 gap에 더해져 간격이 들쭉날쭉했음 */
 .sheet-body { padding: 20px; display: flex; flex-direction: column; gap: 12px; }
@@ -269,7 +287,17 @@ button.sm, label.button.sm { height: 34px; padding: 0 14px; font-size: 14px; }
 @media (max-width: 759px) {
   main { padding-top: 16px; }
   .facets { display: none; }
-  .facet-select { display: block; margin: 12px 0 0; }
+  .facet-pick { display: flex; }
+  /* 아이폰 Safari는 16px 미만 입력칸에 초점이 가면 화면을 확대함 */
+  input, select, textarea { font-size: 16px; }
+  /* 터치 영역 44px 안팎 */
+  :root { --h: 44px; }
+  .seg button { height: 38px; }
+  .searchbar .seg { height: 44px; }
+  .checks label { height: 40px; }
+  button.close { width: 40px; height: 40px; }
+  .rate button { width: 40px; height: 44px; }
+  .thumb button::after { content: ''; position: absolute; inset: -11px; }
   .row.bean .roast .small { display: none; }
   dialog.sheet { width: 100vw; max-width: 100vw; margin: auto 0 0; border-radius: var(--r-l) var(--r-l) 0 0; max-height: 90vh; }
   .sheet-body { padding-bottom: max(20px, env(safe-area-inset-bottom)); }
@@ -317,6 +345,9 @@ body:has(.aipill) main { padding-bottom: 120px; }
 .form-grid label.check { flex-direction: row; align-items: center; gap: 8px; align-self: end; height: 42px; color: var(--ink); font-size: 15px; }
 .form-grid label.check input { width: 18px; height: 18px; accent-color: var(--brand); }
 .form-grid textarea { font-family: inherit; font-size: 14px; }
+.form-grid fieldset { grid-column: 1 / -1; border: none; margin: 0; padding: 0; min-width: 0; }
+.form-grid legend { padding: 0; margin: 0 0 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.form-grid .checks label { flex-direction: row; gap: 5px; font-size: 14px; color: var(--ink); font-weight: 500; }
 .presets { border: none; margin: 0; padding: 0; min-width: 0; }
 .presets legend { padding: 0; margin: 0 0 8px; font-size: 13px; }
 .inline.wrap { flex-wrap: wrap; gap: 12px 20px; }

@@ -101,7 +101,7 @@ export function ImportDialog({ sheet, user, beans, onClose, onDone }: {
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
 
-  useEffect(() => { ref.current?.showModal() }, [])
+  useEffect(() => { ref.current?.showModal(); ref.current?.focus() }, [])   // 첫 버튼(닫기)이 아니라 창에 포커스
 
   const run = async (job: () => Promise<ImportResult | void>) => {
     setBusy(true); setErr('')
@@ -126,7 +126,7 @@ export function ImportDialog({ sheet, user, beans, onClose, onDone }: {
   })
 
   return (
-    <dialog ref={ref} className="sheet" onClose={() => { if (ai.job?.error) setAi({ job: null }); onClose() }} onClick={(e) => e.target === ref.current && !busy && ref.current?.close()}>
+    <dialog ref={ref} className="sheet" tabIndex={-1} onClose={() => { if (ai.job?.error) setAi({ job: null }); onClose() }} onClick={(e) => e.target === ref.current && !busy && ref.current?.close()}>
       <div className="sheet-body">
         <div className="titlebar">
           <h2>{sheet === 'ai' ? 'AI로 만들기' : '가져오기'}</h2>
@@ -135,7 +135,7 @@ export function ImportDialog({ sheet, user, beans, onClose, onDone }: {
         {sheet === 'import' && (
           <div className="seg">
             {([['json', 'ChatGPT'], ['file', '앱 백업']] as const).map(([k, label]) => (
-              <button key={k} className={tab === k ? 'on' : ''} onClick={() => { setTab(k); setErr('') }} disabled={busy}>{label}</button>
+              <button key={k} className={tab === k ? 'on' : ''} aria-pressed={tab === k} onClick={() => { setTab(k); setErr('') }} disabled={busy}>{label}</button>
             ))}
           </div>
         )}

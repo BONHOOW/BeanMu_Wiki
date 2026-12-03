@@ -4,7 +4,7 @@ import {
   collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocs, increment, initializeFirestore, onSnapshot, orderBy,
   persistentLocalCache, persistentMultipleTabManager, query, serverTimestamp, setDoc, writeBatch,
 } from 'firebase/firestore'
-import { type Bean, type Equipment, equipmentOf } from './model'
+import { type Bean, type Equipment, beanOf, equipmentOf, safePhoto } from './model'
 
 const env = import.meta.env
 export const app = initializeApp({
@@ -17,8 +17,16 @@ export const auth = getAuth(app)
 // 기기 캐시: 다시 열 때 빠르고 오프라인에서도 보임. 변경은 onSnapshot으로 실시간 반영
 export const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) })
 if (env.VITE_USE_EMULATOR === '1') {
-  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true })
-  connectFirestoreEmulator(db, '127.0.0.1', 8080)
+  // 포트는 기본(firebase.json)과 다르게 띄울 때만 VITE_EMU_AUTH_PORT·VITE_EMU_FS_PORT로(화면 검증과 규칙 테스트를 동시에 돌릴 때)
+  connectAuthEmulator(auth, `http://127.0.0.1:${env.VITE_EMU_AUTH_PORT ?? 9099}`, { disableWarnings: true })
+  connectFirestoreEmulator(db, '127.0.0.1', Number(env.VITE_EMU_FS_PORT ?? 8080))
+  // 화면 검증용 — 개발 서버 + 에뮬레이터에서만: ?emuLogin=이메일 → 가짜 Google 계정으로 로그인(에뮬레이터는 서명 없는 토큰을 받음).
+  // import.meta.env.DEV는 운영 빌드에서 false라 이 블록은 번들에서 빠진다(배포 전 dist에 emuLogin이 없는지 확인)
+  if (import.meta.env.DEV) {
+    const email = new URLSearchParams(location.search).get('emuLogin')
+    if (email) import('firebase/auth').then(({ signInWithCredential }) =>
+      signInWithCredential(auth, GoogleAuthProvider.credential(JSON.stringify({ sub: email, email, email_verified: true }))))
+  }
 }
 
 /** firestore.rules의 isAdmin()과 같은 값 */
@@ -51,31 +59,38 @@ export const saveEquipment = (uid: string, equipment: Equipment) => setDoc(doc(d
 
 export async function listMembers(): Promise<Member[]> {
   const snap = await getDocs(query(collection(db, 'members'), orderBy('name')))
-  return snap.docs.map((d) => ({ ...(d.data() as Omit<Member, 'uid'>), uid: d.id }))
+  return snap.docs.map((d) => memberOf(d.id, d.data()))
 }
 
 export async function getMember(uid: string): Promise<Member | null> {
   const d = await getDoc(doc(db, 'members', uid))
-  return d.exists() ? ({ uid, ...(d.data() as Omit<Member, 'uid'>) }) : null
+  return d.exists() ? memberOf(uid, d.data()) : null
+}
+
+/** 회원 문서 → Member. 타입을 맞추고 사진은 Google 프로필 주소만(model.ts beanOf와 같은 이유) */
+function memberOf(uid: string, d: any): Member {
+  const s = (v: unknown) => (typeof v === 'string' ? v : '')
+  return { uid, name: s(d?.name), email: s(d?.email), photoURL: safePhoto(d?.photoURL), beanCount: typeof d?.beanCount === 'number' ? d.beanCount : 0,
+    ...(d?.updatedAt?.seconds ? { updatedAt: d.updatedAt } : {}) }
 }
 
 const beansCol = (uid: string) => collection(db, 'members', uid, 'beans')
 
 /** 원두 목록 실시간 구독 — 다른 기기·팀원이 바꾸면 바로 반영. 반환값으로 구독 해제 */
 export function watchBeans(uid: string, next: (beans: Bean[]) => void, fail: (e: Error) => void) {
-  return onSnapshot(beansCol(uid), (s) => next(s.docs.map((d) => d.data() as Bean)), fail)
+  return onSnapshot(beansCol(uid), (s) => next(s.docs.map((d) => beanOf(d.id, d.data()))), fail)
 }
 export function watchBean(uid: string, id: string, next: (bean: Bean | null) => void, fail: (e: Error) => void) {
-  return onSnapshot(doc(beansCol(uid), id), (d) => next(d.exists() ? (d.data() as Bean) : null), fail)
+  return onSnapshot(doc(beansCol(uid), id), (d) => next(d.exists() ? beanOf(d.id, d.data()) : null), fail)
 }
 
 export async function listBeans(uid: string): Promise<Bean[]> {
-  return (await getDocs(beansCol(uid))).docs.map((d) => d.data() as Bean)
+  return (await getDocs(beansCol(uid))).docs.map((d) => beanOf(d.id, d.data()))
 }
 
 export async function getBean(uid: string, id: string): Promise<Bean | null> {
   const d = await getDoc(doc(beansCol(uid), id))
-  return d.exists() ? (d.data() as Bean) : null
+  return d.exists() ? beanOf(d.id, d.data()) : null
 }
 
 async function refreshCount(uid: string) {
