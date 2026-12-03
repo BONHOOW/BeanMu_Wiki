@@ -25,7 +25,8 @@ struct Snapshot: Codable {
             altitude = bean.altitude; variety = bean.variety; process = bean.process; roastLevel = bean.roastLevel
             url = bean.url; memo = bean.memo; cupNotes = bean.cupNotes; isBlend = bean.isBlend
             hasPhoto = bean.photo != nil; photoUpdatedAt = bean.photoUpdatedAt
-            brews = includeBrews ? bean.brews.sorted { $0.date < $1.date }.map { BrewDTO($0) } : []
+            // 같은 시각(웹 한 번 가져오기)은 uuid로 — 기기마다 순서가 달라 웹 문서를 서로 다시 쓰지 않게
+            brews = includeBrews ? bean.brews.sorted { ($0.date, $0.uuid.uuidString) < ($1.date, $1.uuid.uuidString) }.map { BrewDTO($0) } : []
         }
 
         /// 모든 필드 적용. uuid·createdAt·updatedAt·photo·photoUpdatedAt·brews 제외
