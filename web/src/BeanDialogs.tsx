@@ -101,8 +101,8 @@ const EXPECTED = 1800   // 보정 레시피 하나 JSON 실측 길이 근처 —
  */
 export function CalibrateDialog({ uid, me, bean, brew, onClose }: { uid: string; me: string; bean: Bean; brew: Brew; onClose: () => void }) {
   const own = uid === me
+  const [rating, setRating] = useState<number | null>(own ? brew.rating || null : null)   // 팀원 평점은 내 기록에 안 옮김
   const [fb, setFb] = useState<Feedback>({ picks: [], memo: '', time: '' })
-  const [rating, setRating] = useState<number | null>(brew.rating || null)
   const [st, setSt] = useState<Phase>({ phase: 'form' })
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)

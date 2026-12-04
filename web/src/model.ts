@@ -339,6 +339,8 @@ export function copyBean(mine: Bean[], src: Bean, brews: Brew[]): Bean {
 export function copyCalibrated(mine: Bean[], src: Bean, old: Brew, next: Brew, rating: number | null): Bean {
   const picked = sameBean(mine, src.name) ? [] : sharedRecipes(src)
   if (!picked.some((b) => b.uuid === old.uuid)) picked.push({ ...old, rating: 0 })
+  // 보정할 레시피는 ★로 가져와야 copyBean이 같은 자리 내 ★를 뗀다(팀원의 '최근 기록' 카드를 보정한 경우) — 곧 applyCalibration이 기록으로 돌림
+  picked.forEach((b, i) => { if (b.uuid === old.uuid) picked[i] = { ...b, isFavorite: true } })
   const copy = copyBean(mine, src, picked)
   const twin = copy.brews[copy.brews.length - picked.length + picked.findIndex((b) => b.uuid === old.uuid)]
   return applyCalibration(copy, twin, next, rating)

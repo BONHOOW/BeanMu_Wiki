@@ -318,5 +318,13 @@ describe('팀원 원두 가져오기', () => {
     expect(merged.brews).toHaveLength(3)                                         // 내 ★(기록) + 팀원 레시피(기록) + 보정 ★
     expect(merged.brews.find((b) => b.uuid === 'MINE')).toMatchObject({ isFavorite: false, rating: 4 })
     expect(stars(merged)).toEqual([`${old.isIced}|${old.method}|${old.variant}`])
+
+    // 팀원의 '최근 기록' 카드(★ 아님)를 보정해 같은 자리에 ★가 있는 내 원두로 — 내 ★도 떼야 자리마다 ★ 하나
+    const recent = { ...old, uuid: 'RECENT', isFavorite: false }
+    const theirsRecent = { ...theirs, brews: [recent] }
+    const merged2 = copyCalibrated([mine], theirsRecent, recent, ai, null)
+    oneStarPerSlot(merged2)
+    expect(merged2.brews.find((b) => b.uuid === 'MINE')).toMatchObject({ isFavorite: false })
+    expect(merged2.brews.find((b) => b.uuid === 'AI')).toMatchObject({ isFavorite: true })
   })
 })
