@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { BackLink, useLive, useTitle } from './App'
 import { CalibrateDialog, EditBeanDialog } from './BeanDialogs'
-import { deleteBean, watchBean } from './firebase'
+import { deleteBean, listBeans, saveBeans, watchBean } from './firebase'
 import { flavorColor } from './flavors'
 import {
-  type Bean, type Brew, countryText, dripperSiblings, finalRatioText, flowSplit, gramsText, grindParts, memoHtml,
-  ratioText, recipeCards, roastColor, roastIndex, timeText,
+  type Bean, type Brew, copyBean, countryText, dripperSiblings, finalRatioText, flowSplit, gramsText, grindParts, memoHtml,
+  ratioText, recipeCards, roastColor, roastIndex, sameBean, sharedRecipes, timeText,
 } from './model'
 
 export function RoastBar({ level }: { level: string }) {
@@ -20,12 +20,29 @@ export function RoastBar({ level }: { level: string }) {
   )
 }
 
-export function BeanDetail({ uid, beanId, own, serving }: { uid: string; beanId: string; own: boolean; serving: string | null }) {
+export function BeanDetail({ uid, me, beanId, own, serving }: { uid: string; me: string; beanId: string; own: boolean; serving: string | null }) {
   const [bean, err] = useLive<Bean | null>((next, fail) => watchBean(uid, beanId, next, fail), [uid, beanId])
   useTitle(bean?.name)
   const [editing, setEditing] = useState(false)
   const [calibrating, setCalibrating] = useState<Brew | null>(null)
+  const [copying, setCopying] = useState(false)
   const back = own ? '#/' : `#/m/${uid}`
+  /** 팀원 원두 → 내 원두(보이는 레시피만, 팀원 평점은 빼고). 같은 이름이 있으면 그 원두에 레시피만 더함 */
+  const copy = async () => {
+    if (!bean) return
+    setCopying(true)
+    try {
+      const mine = await listBeans(me)
+      const has = sameBean(mine, bean.name), n = sharedRecipes(bean).length
+      if (!confirm(has
+        ? `내 원두에 '${has.name}'이(가) 이미 있습니다.\n팀원 레시피 ${n}개를 더하고, 같은 자리의 내 ★ 기준 레시피는 기록으로 돌립니다(지우지 않음 · 앱의 기록에서 보임).\n내 원두 정보·메모는 그대로입니다.`
+        : `'${bean.name}'을(를) 내 원두로 가져올까요?\n원두 정보·메모와 레시피 ${n}개를 복사합니다(팀원 평점·기록은 빼고). 팀원 원두는 그대로입니다.`)) return setCopying(false)
+      const next = copyBean(mine, bean, sharedRecipes(bean))
+      await saveBeans(me, [next])
+      location.hash = `#/m/${me}/b/${next.id}`
+    } catch (e: any) { alert(`가져오지 못했습니다: ${e.message ?? e}`) }
+    setCopying(false)
+  }
   const remove = async () => {
     if (!bean || !confirm(`${bean.name}을(를) 삭제할까요? 팀원들에게서도 사라집니다.`)) return
     await deleteBean(uid, bean.id)
@@ -42,16 +59,16 @@ export function BeanDetail({ uid, beanId, own, serving }: { uid: string; beanId:
     <section>
       <BackLink href={back}>{own ? '내 원두' : '원두 목록'}</BackLink>
       {editing && <EditBeanDialog uid={uid} bean={bean} onClose={() => setEditing(false)} />}
-      {calibrating && <CalibrateDialog uid={uid} bean={bean} brew={calibrating} onClose={() => setCalibrating(null)} />}
+      {calibrating && <CalibrateDialog uid={uid} me={me} bean={bean} brew={calibrating} onClose={() => setCalibrating(null)} />}
       <div className="titlebar">
         <h2>{bean.name} {bean.isBlend && <span className="pill">블렌드</span>}</h2>
-        {own && <button onClick={() => setEditing(true)}>편집</button>}
+        {own ? <button onClick={() => setEditing(true)}>편집</button> : <button onClick={copy} disabled={copying}>{copying ? '가져오는 중…' : '내 원두로 가져오기'}</button>}
       </div>
       <p className="muted">{[bean.roaster, countryText(bean)].filter(Boolean).join(' · ')}</p>
       <RoastBar level={bean.roastLevel} />
       {bean.cupNotes.length > 0 && <div className="chips">{bean.cupNotes.map((n) => <span key={n} className="pill"><i className="dot" style={{ background: flavorColor(n) }} />{n}</span>)}</div>}
 
-      <Recipes bean={bean} initial={serving === 'hot' ? false : serving === 'iced' ? true : undefined} onCalibrate={own ? setCalibrating : undefined} />
+      <Recipes bean={bean} initial={serving === 'hot' ? false : serving === 'iced' ? true : undefined} onCalibrate={setCalibrating} />
 
       {bean.memo && (
         <div className="card">
@@ -92,7 +109,7 @@ export function Recipes({ bean, initial, onCalibrate }: { bean: Bean; initial?: 
   )
 }
 
-/** onCalibrate가 있으면(내 원두) 'AI 맛 보정' — 지금 고른 드리퍼의 레시피로 */
+/** onCalibrate가 있으면 'AI 맛 보정' — 지금 고른 드리퍼의 레시피로(팀원 원두면 결과를 내 원두로 가져감) */
 function RecipeCard({ bean, first, onCalibrate }: { bean: Bean; first: Brew; onCalibrate?: (b: Brew) => void }) {
   const siblings = dripperSiblings(bean, first)
   const [method, setMethod] = useState(first.method)

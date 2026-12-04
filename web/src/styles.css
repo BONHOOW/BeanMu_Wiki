@@ -90,7 +90,8 @@ main > section, .narrow { max-width: 760px; margin: 0 auto; }
 .center p { max-width: 420px; margin: 0; }
 .center .primary { margin: 8px 0; height: 44px; padding: 0 22px; }
 .titlebar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.titlebar h2 { margin: 0; }
+.titlebar h2 { margin: 0; min-width: 0; }
+.titlebar > button { flex-shrink: 0; }
 .lead { margin: 4px 0 20px; }
 .back { display: inline-flex; align-items: center; gap: 2px; margin-bottom: 8px; font-size: 14px; font-weight: 500; }
 .banner {
@@ -307,7 +308,7 @@ button.sm, label.button.sm { height: 34px; padding: 0 14px; font-size: 14px; }
   .top nav a { padding: 6px 8px; font-size: 14px; }
   .top .logo > span { display: none; }
   .glossary div { flex-direction: column; gap: 2px; }
-  .titlebar h2 { white-space: nowrap; }
+  .titlebar:has(.inline) h2 { white-space: nowrap; }   /* '내 원두' 제목 줄만 — 원두 이름은 줄바꿈(긴 이름이 편집·가져오기 버튼을 화면 밖으로 밀던 것) */
   .titlebar .inline button { padding: 0 10px; }
   .steps li { grid-template-columns: 40px 56px 1fr; }
   h2 { font-size: 22px; }

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_EQUIPMENT, DRIPPERS, MAX_DRIPPERS, alignImport, canonicalMethod, dripperSiblings, equipmentOf, finalRatioText, flowSplit,
   grindParts, memoHtml, mergeImport, mergeSnapshot, parseImport, parseSnapshot, recipeCards, secondsFrom, sortBeans,
-  applyCalibration, beanOf, calibrationNote, calibrationText, fitCalibration, recipeChanges, safePhoto,
+  applyCalibration, beanOf, calibrationNote, calibrationText, copyBean, copyCalibrated, fitCalibration, recipeChanges, safePhoto, sharedRecipes,
 } from './model'
 import { FLAVORS, flavorColor, flavorName } from './flavors'
 
@@ -267,5 +267,56 @@ describe('reading Firestore docs (2026-12-03 보안 점검)', () => {
     expect(safePhoto('https://lh3.googleusercontent.com/a/abc')).toBe('https://lh3.googleusercontent.com/a/abc')
     expect(safePhoto('https://evil.example/pixel.gif')).toBe('')
     expect(safePhoto(42)).toBe('')
+  })
+})
+
+describe('팀원 원두 가져오기', () => {
+  const imp = parseImport(example)
+  const T = '2026-12-01T00:00:00.000Z'
+  const theirs = { ...imp.bean, id: 'THEIRS', memo: '팀원 메모', updatedAt: T, createdAt: T,
+    brews: [...imp.brews.map((b) => ({ ...b, rating: 5, date: T })), { ...imp.brews[0], uuid: 'HIST', isFavorite: false, rating: 2, date: T }] }
+  const stars = (b: { brews: { isFavorite: boolean; isIced: boolean; method: string; variant: string }[] }) =>
+    b.brews.filter((r) => r.isFavorite).map((r) => `${r.isIced}|${r.method}|${r.variant}`)
+  const oneStarPerSlot = (b: Parameters<typeof stars>[0]) => expect(new Set(stars(b)).size).toBe(stars(b).length)
+
+  it('copies the shown recipes as a new bean with fresh ids, without their history or ratings', () => {
+    const out = copyBean([], theirs, sharedRecipes(theirs))
+    expect(out.id).not.toBe('THEIRS')
+    expect(out).toMatchObject({ name: theirs.name, memo: '팀원 메모' })
+    expect(out.brews).toHaveLength(imp.brews.filter((b) => b.isFavorite).length)
+    expect(out.brews.some((b) => imp.brews.some((o) => o.uuid === b.uuid) || b.uuid === 'HIST')).toBe(false)
+    expect(out.brews.every((b) => b.rating === 0 && b.updatedAt! > T && b.date > T)).toBe(true)
+    expect(out.createdAt! > T).toBe(true)
+    oneStarPerSlot(out)
+  })
+
+  it('adds to my same-named bean: keeps my info and my recipes as records', () => {
+    const mineStar = { ...imp.brews[0], uuid: 'MINE', rating: 0, date: T, updatedAt: T }
+    const mine = { ...imp.bean, name: ` ${theirs.name.toUpperCase()} `, id: 'MY', memo: '내 메모', updatedAt: T, brews: [mineStar] }
+    const out = copyBean([mine], theirs, sharedRecipes(theirs))
+    expect(out).toMatchObject({ id: 'MY', memo: '내 메모' })
+    expect(out.brews.find((b) => b.uuid === 'MINE')).toMatchObject({ isFavorite: false })   // 지우지 않고 ★만 뗌
+    expect(out.brews.find((b) => b.uuid === 'MINE')!.updatedAt! > T).toBe(true)
+    oneStarPerSlot(out)
+  })
+
+  it('calibrating their recipe lands in my bean the same way as my own calibration', () => {
+    const old = imp.brews[0]
+    const ai = { ...old, uuid: 'AI', waterTempC: 90, grind: '타임모어 C3S 15클릭' }
+    const fresh = copyCalibrated([], theirs, old, ai, 3)
+    expect(fresh.id).not.toBe('THEIRS')
+    expect(fresh.brews).toHaveLength(imp.brews.filter((b) => b.isFavorite).length + 1)
+    const now = fresh.brews.find((b) => b.uuid === 'AI')!
+    expect(now).toMatchObject({ isFavorite: true, waterTempC: 90, rating: 0, method: old.method, isIced: old.isIced })
+    expect(fresh.brews.filter((b) => !b.isFavorite)).toMatchObject([{ method: old.method, rating: 3 }])   // 팀원 레시피는 이번 평점으로 기록
+    oneStarPerSlot(fresh)
+
+    const mineStar = { ...old, uuid: 'MINE', rating: 4, date: T, updatedAt: T }
+    const mine = { ...imp.bean, id: 'MY', memo: '내 메모', updatedAt: T, brews: [mineStar] }
+    const merged = copyCalibrated([mine], theirs, old, ai, null)
+    expect(merged).toMatchObject({ id: 'MY', memo: '내 메모' })
+    expect(merged.brews).toHaveLength(3)                                         // 내 ★(기록) + 팀원 레시피(기록) + 보정 ★
+    expect(merged.brews.find((b) => b.uuid === 'MINE')).toMatchObject({ isFavorite: false, rating: 4 })
+    expect(stars(merged)).toEqual([`${old.isIced}|${old.method}|${old.variant}`])
   })
 })

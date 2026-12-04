@@ -156,10 +156,13 @@ const loose = (s: string) => stripTags(s).replace(/\s+/g, '').toLowerCase()   //
 
 /** 띄어쓰기·대소문자만 다른 원두 이름·로스터리는 기존 표기로 맞춘다(같은 원두 중복·로스터리 분류 갈림 방지) */
 export function alignImport(beans: Bean[], imp: ImportResult): [Bean | undefined, ImportResult] {
-  const existing = beans.find((b) => loose(b.name) === loose(imp.bean.name))
+  const existing = sameBean(beans, imp.bean.name)
   const roaster = beans.find((b) => b.roaster && loose(b.roaster) === loose(imp.bean.roaster))?.roaster ?? imp.bean.roaster
   return [existing, { ...imp, bean: { ...imp.bean, name: existing?.name ?? imp.bean.name, roaster } }]
 }
+
+/** 내 원두 중 이름이 같은 것(띄어쓰기·대소문자·머리표 무시) */
+export const sameBean = (beans: Bean[], name: string) => beans.find((b) => loose(b.name) === loose(name))
 
 const sameSlot = (a: Brew, b: Brew) => a.isIced === b.isIced && a.method === b.method && a.variant === b.variant
 
@@ -311,6 +314,34 @@ export function applyCalibration(bean: Bean, old: Brew, next: Brew, rating: numb
   const t = now()
   const brews = bean.brews.map((b) => (b.uuid === old.uuid ? { ...b, isFavorite: false, rating: rating ?? b.rating, updatedAt: t } : b))
   return { ...bean, updatedAt: t, brews: [...brews, { ...fitCalibration(old, next), isFavorite: true, rating: 0, date: t, updatedAt: t }] }
+}
+
+/** 팀원 원두 화면에 보이는 레시피(서빙마다 ★, 없으면 최근 기록) — 팀원 기록·평점은 빼고 레시피만 */
+export const sharedRecipes = (bean: Bean): Brew[] => [true, false].flatMap((iced) => favoriteBrews(bean, iced)).map((b) => ({ ...b, rating: 0 }))
+
+/**
+ * 팀원 원두 → 내 원두. 새 id·uuid·시각(같은 id면 팀원 원두를 지운 톰스톤에 걸리고, 시각이 옛것이면 앱 동기화가 되돌림).
+ * 같은 이름이 내게 있으면 그 원두에 레시피만 더한다 — 내 정보·메모는 그대로, 같은 자리 내 ★는 지우지 않고 ★만 뗀다(자리마다 ★ 하나)
+ */
+export function copyBean(mine: Bean[], src: Bean, brews: Brew[]): Bean {
+  const t = now()
+  const fresh = brews.map((b) => ({ ...b, uuid: uuid(), date: t, updatedAt: t }))
+  const existing = sameBean(mine, src.name)
+  if (!existing) return { ...src, id: uuid(), createdAt: t, updatedAt: t, brews: fresh }
+  const kept = existing.brews.map((o) => (o.isFavorite && fresh.some((n) => n.isFavorite && sameSlot(o, n)) ? { ...o, isFavorite: false, updatedAt: t } : o))
+  return { ...existing, updatedAt: t, brews: [...kept, ...fresh] }
+}
+
+/**
+ * 팀원 원두에서 AI 맛 보정 → 내 원두로. 보정한 레시피를 먼저 가져온 뒤 내 원두와 같은 applyCalibration으로 저장 모양을 맞춘다
+ * (팀원 레시피는 이번 평점과 함께 기록, 보정 레시피가 같은 자리 ★). 내게 없던 원두면 팀원의 다른 레시피도 함께 가져온다
+ */
+export function copyCalibrated(mine: Bean[], src: Bean, old: Brew, next: Brew, rating: number | null): Bean {
+  const picked = sameBean(mine, src.name) ? [] : sharedRecipes(src)
+  if (!picked.some((b) => b.uuid === old.uuid)) picked.push({ ...old, rating: 0 })
+  const copy = copyBean(mine, src, picked)
+  const twin = copy.brews[copy.brews.length - picked.length + picked.findIndex((b) => b.uuid === old.uuid)]
+  return applyCalibration(copy, twin, next, rating)
 }
 
 /** 보정 미리보기: 바뀐 값만 [항목, 이전, 새] */

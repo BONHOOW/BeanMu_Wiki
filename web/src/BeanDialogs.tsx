@@ -1,11 +1,11 @@
 // 원두 문서의 창 두 개: 원두 정보 편집(앱 BeanFormView와 같은 항목, 사진 제외) · AI 맛 보정(앱 CalibrateSheet와 같은 흐름)
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useLive } from './App'
-import { aiResetText, countAiUse, saveBeans, watchAiUsage, watchBeans } from './firebase'
+import { aiResetText, countAiUse, listBeans, saveBeans, watchAiUsage, watchBeans } from './firebase'
 import { FLAGS } from './flags'
 import { AI_DAILY, useSeconds } from './ImportPage'
 import {
-  type Bean, type Brew, type Feedback, ROAST_LEVELS, TASTE_PRESETS, applyCalibration, calibrationNote, calibrationText, memoHtml,
+  type Bean, type Brew, type Feedback, ROAST_LEVELS, TASTE_PRESETS, applyCalibration, calibrationNote, calibrationText, copyCalibrated, memoHtml,
   fitCalibration, parseImport, recipeChanges,
 } from './model'
 
@@ -95,8 +95,12 @@ export function EditBeanDialog({ uid, bean, onClose }: { uid: string; bean: Bean
 type Phase = { phase: 'form' } | { phase: 'running'; started: number; chars: number } | { phase: 'result'; next: Brew; model: string }
 const EXPECTED = 1800   // 보정 레시피 하나 JSON 실측 길이 근처 — 진행률 표시용
 
-/** AI 맛 보정: 마셔 본 ★ 레시피에 피드백(프리셋·메모·실제 시간·평점) → 같은 자리의 새 ★ 레시피. 창을 닫으면 취소 */
-export function CalibrateDialog({ uid, bean, brew, onClose }: { uid: string; bean: Bean; brew: Brew; onClose: () => void }) {
+/**
+ * AI 맛 보정: 마셔 본 ★ 레시피에 피드백(프리셋·메모·실제 시간·평점) → 같은 자리의 새 ★ 레시피. 창을 닫으면 취소.
+ * 팀원 원두(uid ≠ me)면 팀원 원두는 그대로 두고, 결과가 마음에 들 때 내 원두로 가져간다(copyCalibrated)
+ */
+export function CalibrateDialog({ uid, me, bean, brew, onClose }: { uid: string; me: string; bean: Bean; brew: Brew; onClose: () => void }) {
+  const own = uid === me
   const [fb, setFb] = useState<Feedback>({ picks: [], memo: '', time: '' })
   const [rating, setRating] = useState<number | null>(brew.rating || null)
   const [st, setSt] = useState<Phase>({ phase: 'form' })
@@ -106,7 +110,7 @@ export function CalibrateDialog({ uid, bean, brew, onClose }: { uid: string; bea
   const left = used === undefined ? undefined : Math.max(0, AI_DAILY - used)
   const sec = useSeconds(st.phase === 'running' ? st.started : undefined)
   const alive = useRef(true)
-  useEffect(() => () => { alive.current = false }, [])
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])   // StrictMode(개발)는 마운트를 두 번 해서 true로 되돌려야 함
 
   const run = async () => {
     const started = Date.now()
@@ -127,7 +131,13 @@ export function CalibrateDialog({ uid, bean, brew, onClose }: { uid: string; bea
   }
   const save = async (next: Brew) => {
     setBusy(true); setErr('')
-    try { await saveBeans(uid, [applyCalibration(bean, brew, next, rating)]); onClose() } catch (e: any) { setErr(`저장하지 못했습니다: ${e.message ?? e}`); setBusy(false) }
+    try {
+      if (own) { await saveBeans(uid, [applyCalibration(bean, brew, next, rating)]); return onClose() }
+      const mine = copyCalibrated(await listBeans(me), bean, brew, next, rating)
+      await saveBeans(me, [mine])
+      onClose()   // 같은 BeanDetail이 주소만 바뀌어 다시 그려지므로 창을 먼저 닫음
+      location.hash = `#/m/${me}/b/${mine.id}?s=${brew.isIced ? 'iced' : 'hot'}`
+    } catch (e: any) { setErr(`저장하지 못했습니다: ${e.message ?? e}`); setBusy(false) }
   }
   const sub = `${brew.isIced ? 'ICED' : 'HOT'} · ${brew.method}${brew.variant ? ` · ${brew.variant}` : ''} · ${brew.isFavorite ? '★ 기준 레시피' : '최근 기록'}`
 
@@ -158,11 +168,13 @@ export function CalibrateDialog({ uid, bean, brew, onClose }: { uid: string; bea
           ) : <p className="muted small">수치는 그대로이고 붓는 방법만 바뀌었습니다. 아래 설명을 보세요.</p>}
         </div>
         {note && <div className="memo small" dangerouslySetInnerHTML={{ __html: memoHtml(note) }} />}
-        <p className="muted small">저장하면 새 레시피가 같은 자리의 ★ 기준 레시피가 되고, 지금 레시피는 {rating ? `평점 ${rating}점으로 ` : ''}기록에 남습니다.</p>
+        <p className="muted small">{own
+          ? <>저장하면 새 레시피가 같은 자리의 ★ 기준 레시피가 되고, 지금 레시피는 {rating ? `평점 ${rating}점으로 ` : ''}기록에 남습니다.</>
+          : <>팀원 원두는 바뀌지 않습니다. 가져오면 <b>내 원두</b>에서 이 레시피가 ★ 기준 레시피가 되고(같은 이름 원두가 있으면 거기에 더함), 팀원 레시피는 {rating ? `평점 ${rating}점으로 ` : ''}기록에 남습니다.</>}</p>
         {err && <p className="error">{err}</p>}
         <div className="sheet-foot end">
           <button onClick={() => setSt({ phase: 'form' })} disabled={busy}>피드백 고치기</button>
-          <button className="primary" onClick={() => save(st.next)} disabled={busy}>{busy ? '저장하는 중…' : '저장'}</button>
+          <button className="primary" onClick={() => save(st.next)} disabled={busy}>{busy ? '저장하는 중…' : own ? '저장' : '내 원두로 가져오기'}</button>
         </div>
       </Sheet>
     )
@@ -171,7 +183,7 @@ export function CalibrateDialog({ uid, bean, brew, onClose }: { uid: string; bea
   const toggle = (p: string) => setFb((s) => ({ ...s, picks: s.picks.includes(p) ? s.picks.filter((x) => x !== p) : [...s.picks, p] }))
   return (
     <Sheet title="AI 맛 보정" sub={sub} onClose={onClose}>
-      <p className="muted small">이 레시피로 내려 마신 느낌을 고르면 AI가 원인을 짚어 <b>한두 가지만</b> 조금씩 고친 레시피를 만듭니다. 여러 번 고칠수록 이 원두에 맞춰집니다.</p>
+      <p className="muted small">이 레시피로 내려 마신 느낌을 고르면 AI가 원인을 짚어 <b>한두 가지만</b> 조금씩 고친 레시피를 만듭니다. 여러 번 고칠수록 이 원두에 맞춰집니다.{!own && <> 팀원 원두라 결과는 미리 보고, 마음에 들면 내 원두로 가져갑니다.</>}</p>
       {TASTE_PRESETS.map(([group, items]) => (
         <fieldset key={group} className="presets">
           <legend><b>{group}</b></legend>

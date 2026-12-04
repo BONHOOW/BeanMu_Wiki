@@ -71,7 +71,7 @@ export function App() {
   if (page === 'team') body = <Members me={user.uid} />
   else if (page === 'admin' && isAdmin) body = <Invites />
   else if (page === 'guide') body = <Guide />
-  else if (page === 'm' && a && c) body = <BeanDetail uid={a} beanId={c} own={own} serving={q.get('s')} />
+  else if (page === 'm' && a && c) body = <BeanDetail uid={a} me={user.uid} beanId={c} own={own} serving={q.get('s')} />
   else if (page === 'm' && a && !own) body = <Library uid={a} facet={q.get('f') ?? 'all'} />
   else { home = true; body = <Library uid={user.uid} user={user} facet={q.get('f') ?? 'all'} /> }
 
