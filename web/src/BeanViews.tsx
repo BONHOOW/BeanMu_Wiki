@@ -162,7 +162,7 @@ function RecipeCard({ bean, first, onCalibrate, onRestore }: { bean: Bean; first
       <div className="head">
         <span className={`badge ${brew.isIced ? 'iced' : 'hot'}`}>{brew.isIced ? 'ICED' : 'HOT'}</span>
         <b>{brew.method}{brew.variant && ` · ${brew.variant}`}</b>
-        {past ? <span className="muted small">{historyLabel(brew)} · {when(brew.date)}</span>
+        {past ? <span className="muted small">{historyLabel(brew, history.indexOf(brew))} · {when(brew.date)}</span>
           : brew.isFavorite ? <span className="star">★ 기준 레시피</span> : <span className="muted small">최근 기록</span>}
         {brew.rating > 0 && <Stars rating={brew.rating} />}
       </div>
@@ -196,11 +196,11 @@ function RecipeCard({ bean, first, onCalibrate, onRestore }: { bean: Bean; first
         <details className="history">
           <summary>보정 기록 {history.length}개</summary>
           <ol>
-            {history.map((h) => (
+            {history.map((h, i) => (
               <li key={h.uuid}>
                 <button className={`link ${h.uuid === brew.uuid ? 'on' : ''}`} aria-current={h.uuid === brew.uuid}
                   onClick={(e) => { setViewing(h.uuid); e.currentTarget.closest('.card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>
-                  {historyLabel(h)}
+                  {historyLabel(h, i)}
                 </button>
                 <span className="muted small">{when(h.date)}</span>
                 {h.uuid === cur.uuid && <span className="star">{cur.isFavorite ? '★ ' : ''}지금</span>}

@@ -367,4 +367,10 @@ describe('보정 기록·되돌리기', () => {
     expect(starred(out).map(historyLabel)).toEqual(['2차 보정'])
     expect(slot(out).map((r) => r.rating)).toEqual([3, 0, 0])                        // 이번 평점은 보정한 옛 버전에만
   })
+
+  it('calls later records without a calibration title just records', () => {
+    const b1 = applyCalibration(bean, old, ai('**보정 1차**'), null)
+    const log = { ...starred(b1)[0], uuid: 'LOG', isFavorite: false, notes: '', date: '2099-01-01T00:00:00.000Z' }   // 앱 '추출 끝'(notes 복사 안 함)
+    expect(slot({ ...b1, brews: [...b1.brews, log] }).map(historyLabel)).toEqual(['보정 전', '1차 보정', '기록'])
+  })
 })

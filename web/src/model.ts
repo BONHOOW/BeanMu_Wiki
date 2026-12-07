@@ -326,8 +326,11 @@ export const calibrationNo = (notes: string) => Number(notes.match(CAL)?.[2] ?? 
 export const slotHistory = (bean: Bean, brew: Brew) => bean.brews.filter((b) => sameSlot(b, brew))
   .sort((a, b) => ms(a.date) - ms(b.date) || calibrationNo(a.notes) - calibrationNo(b.notes))
 
-/** 보정 기록 이름 — notes의 차수(카드 설명과 같은 이름). 차수가 없으면 보정 전 레시피·그걸로 내린 기록 */
-export const historyLabel = (b: Brew) => { const n = calibrationNo(b.notes); return n ? `${n}차 보정` : '보정 전' }
+/**
+ * 보정 기록 이름(i = slotHistory 순번) — notes의 차수(카드 설명과 같은 이름). 차수가 없으면 맨 처음 것만 '보정 전',
+ * 나머지는 '기록'(앱 '추출 끝' 기록은 notes를 복사하지 않아 보정 뒤에 내린 것도 차수가 없음)
+ */
+export const historyLabel = (b: Brew, i = 0) => { const n = calibrationNo(b.notes); return n ? `${n}차 보정` : i === 0 ? '보정 전' : '기록' }
 
 /**
  * 보정 차수 = 그 자리 가장 큰 차수 + 1. AI는 이전 레시피 다음 차수를 적어서 되돌린 뒤 보정하면 같은 차수가 또 나옴.
