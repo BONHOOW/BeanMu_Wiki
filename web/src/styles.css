@@ -362,4 +362,11 @@ body:has(.aipill) main { padding-bottom: 120px; }
 .changes div { display: flex; gap: 12px; } .changes dt { width: 40px; flex: none; color: var(--muted); } .changes dd { margin: 0; min-width: 0; font-family: var(--num); }
 .changes s { text-decoration-thickness: 1px; }
 button.calibrate { margin-top: 12px; width: 100%; }
+.card.recipe { scroll-margin-top: 68px; }   /* 보정 기록을 누르면 카드 맨 위로 — 고정 머리줄(56px)에 안 가리게 */
+.history { margin-top: 12px; font-size: 14px; }
+.history summary { cursor: pointer; color: var(--muted); }
+.history ol { list-style: none; padding: 0; margin: 6px 0 0; }
+.history li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.history .link { padding-left: 0; }
+.history .link.on { color: var(--ink); font-weight: 700; }
 @media (max-width: 520px) { .form-grid { grid-template-columns: 1fr; } }

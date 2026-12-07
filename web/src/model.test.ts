@@ -4,6 +4,7 @@ import {
   DEFAULT_EQUIPMENT, DRIPPERS, MAX_DRIPPERS, alignImport, canonicalMethod, dripperSiblings, equipmentOf, finalRatioText, flowSplit,
   grindParts, memoHtml, mergeImport, mergeSnapshot, parseImport, parseSnapshot, recipeCards, secondsFrom, sortBeans,
   applyCalibration, beanOf, calibrationNote, calibrationText, copyBean, copyCalibrated, fitCalibration, recipeChanges, safePhoto, sharedRecipes,
+  type Bean, historyLabel, restoreBrew, slotHistory,
 } from './model'
 import { FLAVORS, flavorColor, flavorName } from './flavors'
 
@@ -326,5 +327,44 @@ describe('팀원 원두 가져오기', () => {
     oneStarPerSlot(merged2)
     expect(merged2.brews.find((b) => b.uuid === 'MINE')).toMatchObject({ isFavorite: false })
     expect(merged2.brews.find((b) => b.uuid === 'AI')).toMatchObject({ isFavorite: true })
+  })
+})
+
+describe('보정 기록·되돌리기', () => {
+  const imp = parseImport(example)
+  const T = '2026-12-01T00:00:00.000Z'
+  const old = { ...imp.brews[0], date: T, updatedAt: T, notes: '**준비**\n• 린싱' }   // 보정 전 ★
+  const bean: Bean = { ...imp.bean, id: 'B', updatedAt: T, brews: [old, ...imp.brews.slice(1)] }
+  const ai = (notes: string) => ({ ...old, uuid: crypto.randomUUID(), notes })
+  const slot = (b: Bean) => slotHistory(b, old)
+  const starred = (b: Bean) => slot(b).filter((r) => r.isFavorite)
+
+  it('numbers calibrations by the slot, not by the AI, and keeps every version', () => {
+    const b1 = applyCalibration(bean, old, ai('**보정 1차**\n• 변경: 온도'), null)
+    const b2 = applyCalibration(b1, starred(b1)[0], ai('**보정 2차**\n• 변경: 분쇄'), 4)
+    expect(slot(b2).map(historyLabel)).toEqual(['보정 전', '1차 보정', '2차 보정'])   // 같은 밀리초에 저장돼도 차수 순
+    // 1차로 되돌린 뒤 다시 보정 — AI는 1차 다음이라 2차라 적지만 그 자리엔 2차가 있으니 3차
+    const back = restoreBrew(b2, slot(b2)[1])
+    expect(starred(back).map(historyLabel)).toEqual(['1차 보정'])
+    const b3 = applyCalibration(back, slot(back)[1], ai('**보정 2차**\n• 변경: 온도'), null)
+    expect(slot(b3).map(historyLabel)).toEqual(['보정 전', '1차 보정', '2차 보정', '3차 보정'])
+    expect(calibrationNote(starred(b3)[0].notes)).toBe('**보정 3차**\n• 변경: 온도')   // 카드 설명과 목록 이름이 같게
+    expect(historyLabel(starred(applyCalibration(b3, starred(b3)[0], ai('**준비**'), null))[0])).toBe('4차 보정')   // AI가 제목을 빠뜨려도
+  })
+
+  it('going back stars the old version without deleting the newer one', () => {
+    const b1 = applyCalibration(bean, old, ai('**보정 1차**'), null)
+    const back = restoreBrew(b1, slot(b1)[0])
+    expect(back.brews).toHaveLength(b1.brews.length)
+    expect(starred(back).map((r) => r.uuid)).toEqual([old.uuid])
+    expect(slot(back).every((r) => r.updatedAt! > T)).toBe(true)                     // 앱 동기화가 되돌리지 않게
+    expect(back.brews.filter((r) => r.isFavorite)).toHaveLength(b1.brews.filter((r) => r.isFavorite).length)   // 다른 자리는 그대로
+  })
+
+  it('calibrating a past version (not starred) still leaves one star in the slot', () => {
+    const b1 = applyCalibration(bean, old, ai('**보정 1차**'), null)
+    const out = applyCalibration(b1, slot(b1)[0], ai('**보정 1차**'), 3)
+    expect(starred(out).map(historyLabel)).toEqual(['2차 보정'])
+    expect(slot(out).map((r) => r.rating)).toEqual([3, 0, 0])                        // 이번 평점은 보정한 옛 버전에만
   })
 })

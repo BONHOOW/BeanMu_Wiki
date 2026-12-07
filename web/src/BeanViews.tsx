@@ -4,8 +4,8 @@ import { CalibrateDialog, EditBeanDialog } from './BeanDialogs'
 import { deleteBean, listBeans, saveBeans, watchBean } from './firebase'
 import { flavorColor } from './flavors'
 import {
-  type Bean, type Brew, copyBean, countryText, dripperSiblings, finalRatioText, flowSplit, gramsText, grindParts, memoHtml,
-  ratioText, recipeCards, roastColor, roastIndex, sameBean, sharedRecipes, timeText,
+  type Bean, type Brew, copyBean, countryText, dripperSiblings, finalRatioText, flowSplit, gramsText, grindParts, historyLabel, memoHtml,
+  ratioText, recipeCards, restoreBrew, roastColor, roastIndex, sameBean, sharedRecipes, slotHistory, timeText,
 } from './model'
 
 export function RoastBar({ level }: { level: string }) {
@@ -68,7 +68,8 @@ export function BeanDetail({ uid, me, beanId, own, serving }: { uid: string; me:
       <RoastBar level={bean.roastLevel} />
       {bean.cupNotes.length > 0 && <div className="chips">{bean.cupNotes.map((n) => <span key={n} className="pill"><i className="dot" style={{ background: flavorColor(n) }} />{n}</span>)}</div>}
 
-      <Recipes bean={bean} initial={serving === 'hot' ? false : serving === 'iced' ? true : undefined} onCalibrate={setCalibrating} />
+      <Recipes bean={bean} initial={serving === 'hot' ? false : serving === 'iced' ? true : undefined} onCalibrate={setCalibrating}
+        onRestore={own ? (b) => saveBeans(uid, [restoreBrew(bean, b)]) : undefined} />
 
       {bean.memo && (
         <div className="card">
@@ -90,7 +91,9 @@ export function BeanDetail({ uid, me, beanId, own, serving }: { uid: string; me:
   )
 }
 
-export function Recipes({ bean, initial, onCalibrate }: { bean: Bean; initial?: boolean; onCalibrate?: (b: Brew) => void }) {
+type CardActions = { onCalibrate?: (b: Brew) => void; onRestore?: (b: Brew) => Promise<void> }
+
+export function Recipes({ bean, initial, ...act }: { bean: Bean; initial?: boolean } & CardActions) {
   const servings = ([true, false] as const).filter((iced) => recipeCards(bean, iced).length)
   const [iced, setIced] = useState<boolean>(initial !== undefined && servings.includes(initial as never) ? initial : servings[0] ?? true)
   if (!servings.length) return <p className="muted">레시피가 없습니다.</p>
@@ -104,16 +107,31 @@ export function Recipes({ bean, initial, onCalibrate }: { bean: Bean; initial?: 
           </button>
         ))}
       </div>
-      {cards.map((b) => <RecipeCard key={b.uuid} bean={bean} first={b} onCalibrate={onCalibrate} />)}
+      {cards.map((b) => <RecipeCard key={b.uuid} bean={bean} first={b} {...act} />)}
     </div>
   )
 }
 
-/** onCalibrate가 있으면 'AI 맛 보정' — 지금 고른 드리퍼의 레시피로(팀원 원두면 결과를 내 원두로 가져감) */
-function RecipeCard({ bean, first, onCalibrate }: { bean: Bean; first: Brew; onCalibrate?: (b: Brew) => void }) {
+const when = (iso: string) => new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+
+/**
+ * onCalibrate가 있으면 'AI 맛 보정' — 지금 고른 드리퍼의 레시피로(팀원 원두면 결과를 내 원두로 가져감).
+ * 같은 자리 레시피가 둘 이상이면 '보정 기록' — 눌러서 옛 버전을 보고, onRestore(내 원두)면 그 버전을 ★로 되돌림
+ */
+function RecipeCard({ bean, first, onCalibrate, onRestore }: { bean: Bean; first: Brew } & CardActions) {
   const siblings = dripperSiblings(bean, first)
   const [method, setMethod] = useState(first.method)
-  const brew = siblings.find((b) => b.method === method) ?? first
+  const cur = siblings.find((b) => b.method === method) ?? first
+  const history = slotHistory(bean, cur)
+  const [viewing, setViewing] = useState('')
+  const brew = history.find((b) => b.uuid === viewing) ?? cur   // 다른 드리퍼로 바꾸면 못 찾아서 지금 레시피로
+  const past = brew.uuid !== cur.uuid
+  const [restoring, setRestoring] = useState(false)
+  const restore = async () => {
+    setRestoring(true)
+    try { await onRestore!(brew); setViewing('') } catch (e: any) { alert(`되돌리지 못했습니다: ${e.message ?? e}`) }
+    setRestoring(false)
+  }
   const [showNotes, setShowNotes] = useState(false)
   const cond: [string, string | null][] = [
     ['원두', brew.doseGrams !== null ? gramsText(brew.doseGrams) : null],
@@ -134,10 +152,18 @@ function RecipeCard({ bean, first, onCalibrate }: { bean: Bean; first: Brew; onC
           ))}
         </div>
       )}
+      {past && (
+        <div className="banner small">
+          <span>지난 레시피를 보는 중</span>
+          {onRestore && <button className="primary" onClick={restore} disabled={restoring}>{restoring ? '되돌리는 중…' : '이 레시피로 되돌리기'}</button>}
+          <button className="link" onClick={() => setViewing('')}>지금 레시피 보기</button>
+        </div>
+      )}
       <div className="head">
         <span className={`badge ${brew.isIced ? 'iced' : 'hot'}`}>{brew.isIced ? 'ICED' : 'HOT'}</span>
         <b>{brew.method}{brew.variant && ` · ${brew.variant}`}</b>
-        {brew.isFavorite ? <span className="star">★ 기준 레시피</span> : <span className="muted small">최근 기록</span>}
+        {past ? <span className="muted small">{historyLabel(brew)} · {when(brew.date)}</span>
+          : brew.isFavorite ? <span className="star">★ 기준 레시피</span> : <span className="muted small">최근 기록</span>}
         {brew.rating > 0 && <Stars rating={brew.rating} />}
       </div>
       <dl className="cond">
@@ -166,7 +192,25 @@ function RecipeCard({ bean, first, onCalibrate }: { bean: Bean; first: Brew; onC
           <button className="link more" onClick={() => setShowNotes(!showNotes)}>{showNotes ? '접기' : '더 보기'}</button>
         </>
       )}
-      {onCalibrate && <button className="calibrate" onClick={() => onCalibrate(brew)}>✨ AI 맛 보정</button>}
+      {history.length > 1 && (
+        <details className="history">
+          <summary>보정 기록 {history.length}개</summary>
+          <ol>
+            {history.map((h) => (
+              <li key={h.uuid}>
+                <button className={`link ${h.uuid === brew.uuid ? 'on' : ''}`} aria-current={h.uuid === brew.uuid}
+                  onClick={(e) => { setViewing(h.uuid); e.currentTarget.closest('.card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>
+                  {historyLabel(h)}
+                </button>
+                <span className="muted small">{when(h.date)}</span>
+                {h.uuid === cur.uuid && <span className="star">{cur.isFavorite ? '★ ' : ''}지금</span>}
+                {h.rating > 0 && <Stars rating={h.rating} />}
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+      {onCalibrate && !past && <button className="calibrate" onClick={() => onCalibrate(brew)}>✨ AI 맛 보정</button>}
     </div>
   )
 }

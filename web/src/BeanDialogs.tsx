@@ -6,7 +6,7 @@ import { FLAGS } from './flags'
 import { AI_DAILY, useSeconds } from './ImportPage'
 import {
   type Bean, type Brew, type Feedback, ROAST_LEVELS, TASTE_PRESETS, applyCalibration, calibrationNote, calibrationText, copyCalibrated, memoHtml,
-  fitCalibration, parseImport, recipeChanges,
+  fitCalibration, numberCalibration, parseImport, recipeChanges,
 } from './model'
 
 /** 가운데 카드(휴대폰은 아래 시트) 창 — ImportDialog와 같은 모양. busy면 닫기 막음 */
@@ -122,7 +122,7 @@ export function CalibrateDialog({ uid, me, bean, brew, onClose }: { uid: string;
       })
       const raw = parseImport(g.text).brews[0]
       if (!raw) throw new Error('보정 레시피를 받지 못했습니다. 다시 시도해 주세요.')
-      const next = fitCalibration(brew, raw)
+      const next = numberCalibration(bean, brew, fitCalibration(brew, raw))   // 미리보기 차수 = 저장될 차수(팀원 원두면 가져갈 때 내 원두 기준으로 다시 매김)
       countAiUse().catch(() => {})   // 레시피가 나왔을 때만 차감(AI로 만들기와 같음)
       if (alive.current) setSt({ phase: 'result', next, model: g.model })
     } catch (e: any) {

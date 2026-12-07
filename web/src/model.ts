@@ -307,13 +307,42 @@ export function fitCalibration(old: Brew, next: Brew): Brew {
 }
 
 /**
- * 보정 결과 저장: 마셔 본 이전 ★는 지우지 않고 ★만 떼어 기록으로(평점을 줬으면 그 값), 새 레시피는 같은 자리(서빙·드리퍼·변형) ★.
+ * 보정 결과 저장: 마셔 본 이전 레시피는 지우지 않고 기록으로(평점을 줬으면 그 값), 새 레시피는 같은 자리(서빙·드리퍼·변형) ★.
+ * 같은 자리의 다른 ★도 뗀다(보정 기록에서 옛 버전을 보고 보정했거나 팀원의 '최근 기록'을 가져와 보정한 경우). 차수는 numberCalibration.
  * 원두 정보는 건드리지 않는다. 바뀐 기록마다 updatedAt을 올려야 앱 동기화가 되돌리지 않음
  */
 export function applyCalibration(bean: Bean, old: Brew, next: Brew, rating: number | null): Bean {
   const t = now()
-  const brews = bean.brews.map((b) => (b.uuid === old.uuid ? { ...b, isFavorite: false, rating: rating ?? b.rating, updatedAt: t } : b))
-  return { ...bean, updatedAt: t, brews: [...brews, { ...fitCalibration(old, next), isFavorite: true, rating: 0, date: t, updatedAt: t }] }
+  const brews = bean.brews.map((b) => (b.uuid === old.uuid ? { ...b, isFavorite: false, rating: rating ?? b.rating, updatedAt: t }
+    : b.isFavorite && sameSlot(b, old) ? { ...b, isFavorite: false, updatedAt: t } : b))
+  return { ...bean, updatedAt: t, brews: [...brews, { ...numberCalibration(bean, old, fitCalibration(old, next)), isFavorite: true, rating: 0, date: t, updatedAt: t }] }
+}
+
+const CAL = /(\*\*보정\s*)(\d+)(\s*차)/
+/** notes 맨 앞 `**보정 N차**`의 N, 없으면 0 */
+export const calibrationNo = (notes: string) => Number(notes.match(CAL)?.[2] ?? 0)
+
+/** 같은 자리(서빙·드리퍼·변형)의 레시피 전부, 오래된 순 — 보정 기록. 같은 시각이면 차수 순(가져오기+보정은 같은 밀리초일 수 있음) */
+export const slotHistory = (bean: Bean, brew: Brew) => bean.brews.filter((b) => sameSlot(b, brew))
+  .sort((a, b) => ms(a.date) - ms(b.date) || calibrationNo(a.notes) - calibrationNo(b.notes))
+
+/** 보정 기록 이름 — notes의 차수(카드 설명과 같은 이름). 차수가 없으면 보정 전 레시피·그걸로 내린 기록 */
+export const historyLabel = (b: Brew) => { const n = calibrationNo(b.notes); return n ? `${n}차 보정` : '보정 전' }
+
+/**
+ * 보정 차수 = 그 자리 가장 큰 차수 + 1. AI는 이전 레시피 다음 차수를 적어서 되돌린 뒤 보정하면 같은 차수가 또 나옴.
+ * 제목이 없으면 붙인다. 앱에서 한 보정은 AI 차수 그대로라 목록은 차수가 겹치거나 빠져도 날짜 순으로 보임
+ */
+export function numberCalibration(bean: Bean, old: Brew, next: Brew): Brew {
+  const n = Math.max(calibrationNo(old.notes), ...slotHistory(bean, old).map((b) => calibrationNo(b.notes))) + 1
+  return { ...next, notes: CAL.test(next.notes) ? next.notes.replace(CAL, `$1${n}$3`) : `**보정 ${n}차**\n${next.notes}` }
+}
+
+/** 보정 기록에서 되돌리기 — 앱 Bean.setFavorite와 같음: 이 기록을 ★로, 같은 자리의 다른 ★는 기록으로(지우지 않아 다시 앞으로 갈 수 있음) */
+export function restoreBrew(bean: Bean, brew: Brew): Bean {
+  const t = now()
+  return { ...bean, updatedAt: t, brews: bean.brews.map((b) => (b.uuid === brew.uuid ? { ...b, isFavorite: true, updatedAt: t }
+    : b.isFavorite && sameSlot(b, brew) ? { ...b, isFavorite: false, updatedAt: t } : b)) }
 }
 
 /** 팀원 원두 화면에 보이는 레시피(서빙마다 ★, 없으면 최근 기록) — 팀원 기록·평점은 빼고 레시피만 */
@@ -339,8 +368,6 @@ export function copyBean(mine: Bean[], src: Bean, brews: Brew[]): Bean {
 export function copyCalibrated(mine: Bean[], src: Bean, old: Brew, next: Brew, rating: number | null): Bean {
   const picked = sameBean(mine, src.name) ? [] : sharedRecipes(src)
   if (!picked.some((b) => b.uuid === old.uuid)) picked.push({ ...old, rating: 0 })
-  // 보정할 레시피는 ★로 가져와야 copyBean이 같은 자리 내 ★를 뗀다(팀원의 '최근 기록' 카드를 보정한 경우) — 곧 applyCalibration이 기록으로 돌림
-  picked.forEach((b, i) => { if (b.uuid === old.uuid) picked[i] = { ...b, isFavorite: true } })
   const copy = copyBean(mine, src, picked)
   const twin = copy.brews[copy.brews.length - picked.length + picked.findIndex((b) => b.uuid === old.uuid)]
   return applyCalibration(copy, twin, next, rating)
