@@ -164,7 +164,10 @@ struct TeamView: View {
             .task(id: engine?.auth.isSignedIn) { await team.loadMembers(engine) }
         } content: {
             if let member {
-                BeanListColumn(beans: team.beans[member.id] ?? [], selection: $bean, search: search)
+                Group {
+                    // 받기 전엔 목록을 만들지 않는다(MacRootView와 같은 이유)
+                    if let list = team.beans[member.id] { BeanListColumn(beans: list, selection: $bean, search: search) } else { Color.clear }
+                }
                     .searchable(text: $search, prompt: "원두, 로스터리, 원산지, 가공, 컵노트")
                     .navigationTitle(member.name)
                     .navigationSubtitle("보기 전용")

@@ -100,6 +100,19 @@ struct MacRootView: View {
                 child(Label("ICED", systemImage: "snowflake").badge(recipeCount(true))).tag(SidebarItem.recipes(true))
                 child(Label("HOT", systemImage: "flame").badge(recipeCount(false))).tag(SidebarItem.recipes(false))
             }
+            // 팀원 원두(웹 회원, 보기 전용). 색인 아래 두면 로스터리·원산지가 길어 스크롤해야 보였음(0.9.9 실측) → 라이브러리 바로 아래
+            Section("팀원") {
+                if !TeamStore.ready(engine) {
+                    caption("설정에서 Google 로그인하면 보여요")
+                } else if let error = team.error, team.members == nil {
+                    caption(error)
+                } else if let members = team.members {
+                    if members.isEmpty { caption("아직 다른 팀원이 없어요") }
+                    ForEach(members) { MemberRow(member: $0).tag(SidebarItem.member($0.id)) }
+                } else {
+                    caption("불러오는 중…")
+                }
+            }
             // 원두 색인: 유형 · 로스터리 · 원산지를 소제목 아래 들여쓰기 (전체 원두의 필터)
             Section("원두 색인") {
                 caption("유형")
@@ -120,19 +133,6 @@ struct MacRootView: View {
                 if !levels.isEmpty {
                     caption("배전도")
                     ForEach(levels, id: \.name) { l in child(Text(l.name).badge(l.count)).tag(SidebarItem.roast(l.name)) }
-                }
-            }
-            // 팀원 원두(웹 회원, 보기 전용)
-            Section("팀원") {
-                if !TeamStore.ready(engine) {
-                    caption("설정에서 Google 로그인하면 보여요")
-                } else if let error = team.error, team.members == nil {
-                    caption(error)
-                } else if let members = team.members {
-                    if members.isEmpty { caption("아직 다른 팀원이 없어요") }
-                    ForEach(members) { MemberRow(member: $0).tag(SidebarItem.member($0.id)) }
-                } else {
-                    caption("불러오는 중…")
                 }
             }
         }
@@ -166,7 +166,10 @@ struct MacRootView: View {
 
     @ViewBuilder private var content: some View {
         if let member {
-            BeanListColumn(beans: filteredBeans, selection: $bean, search: search)
+            Group {
+                // 받기 전엔 목록을 만들지 않는다 — macOS List가 빈 채로 그려진 뒤 늦게 들어온 행은 높이가 눌려 한 줄로 잘림(0.9.9 실측)
+                if team.beans[member.id] != nil { BeanListColumn(beans: filteredBeans, selection: $bean, search: search) } else { Color.clear }
+            }
                 .searchable(text: $search, prompt: "원두, 로스터리, 원산지, 가공, 컵노트")
                 .navigationTitle(title)
                 .navigationSubtitle("\(filteredBeans.count)개 원두 · 보기 전용")
