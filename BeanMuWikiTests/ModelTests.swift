@@ -34,6 +34,20 @@ struct ModelTests {
         brew.rating = 5; #expect(brew.stars == "★★★★★")
     }
 
+    /// 레시피 카드의 내 그라인더: 눈금만 떼고 띄어쓰기 무시·양방향 포함으로 장비 이름과 맞춘다. 5대 전부·모름·맞는 것 없음이면 nil(전부 보임)
+    @Test func myGrinderParts() {
+        let parts = ["타임모어 C3S 13클릭", "S5 PRO 6.1", "코만단테 C40 23클릭", "홀츠클로츠 E80 33 Step", "매버릭 85클릭"]
+        #expect(grindPart("S5 PRO 6.1", isFor: "타임모어 S5 PRO") && !grindPart("S5 PRO 6.1", isFor: "타임모어 C3S"))
+        #expect(grindPart("매버릭 85클릭", isFor: "홀츠클로츠 매버릭 1.0") && !grindPart("매버릭 85클릭", isFor: "홀츠클로츠 E80"))
+        #expect(grindPart("홀츠클로츠 E80 33 Step", isFor: "홀츠클로츠 E80") && !grindPart("홀츠클로츠 E80 33 Step", isFor: "홀츠클로츠 매버릭 1.0"))
+        #expect(grindPart("코만단테 24클릭", isFor: "코만단테 C40") && grindPart("S5 PRO 4.0~4.5", isFor: "타임모어 S5 PRO"))
+        #expect(!grindPart("타임모어 C3S 13클릭", isFor: "타임모어 S5 PRO") && !grindPart("24클릭", isFor: "코만단테 C40"))
+        #expect(myGrindParts(parts, grinders: ["코만단테 C40", "홀츠클로츠 매버릭 1.0"]) == ["코만단테 C40 23클릭", "매버릭 85클릭"])
+        #expect(myGrindParts(parts, grinders: AIRecipe.grinders) == nil)   // 기본(5대 전부)
+        #expect(myGrindParts(parts, grinders: nil) == nil)                 // 모름
+        #expect(myGrindParts(["V60 전용 중간"], grinders: ["코만단테 C40"]) == nil)   // 맞는 것 없음
+    }
+
     @Test func favoriteBrewPrefersStarThenLatest() throws {
         let container = try makeContainer(); let context = container.mainContext
         let bean = Bean(name: "A"); context.insert(bean)

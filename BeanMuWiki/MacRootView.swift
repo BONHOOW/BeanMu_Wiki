@@ -178,7 +178,9 @@ struct MacRootView: View {
                 .toolbar {
                     ToolbarItemGroup(placement: .primaryAction) {
                         SortMenu()
-                        Button("새로고침", systemImage: "arrow.clockwise") { Task { bean = await team.reload(member, engine, showing: bean) } }
+                        // 내 동기화(오른쪽 원형 화살표)와 같은 아이콘이라 둘이 구분되지 않았다 → 받기 아이콘 + 글자
+                        Button("다시 받기", systemImage: "arrow.down.circle") { Task { bean = await team.reload(member, engine, showing: bean) } }
+                            .labelStyle(.titleAndIcon)
                             .help("팀원 원두 다시 받기")
                     }
                 }
@@ -238,6 +240,7 @@ struct MacRootView: View {
                 NavigationStack { BeanDetailView(bean: bean) }.id(bean)
                     .modelContext(bean.modelContext ?? context)
                     .environment(\.readOnly, bean.modelContext !== context)
+                    .environment(\.teammateName, member?.name ?? "")
             } else {
                 ContentUnavailableView("원두를 선택하세요", systemImage: "cup.and.saucer")
                     .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.canvas)   // 빈 상세도 크림 캔버스

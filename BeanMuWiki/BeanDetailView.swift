@@ -6,19 +6,17 @@ struct BeanDetailView: View {
     let bean: Bean
     @Environment(\.modelContext) private var context
     @Environment(\.readOnly) private var readOnly   // 팀원 원두(TeamView)
+    @Environment(\.teammateName) private var teammateName
     @State private var editing = false
     @State private var addingBrew = false
     @State private var editingBrew: Brew?
     @State private var serving: Bool?   // 고른 서빙 탭. nil = 있는 서빙 중 ICED 먼저
+    @State private var pendingDelete: [Brew] = []   // 삭제 확인 중인 기록 (Mac 표는 여러 개)
     #if os(macOS)
     @State private var tableSelection: Set<Brew.ID> = []
     #endif
 
     private var brews: [Brew] { bean.brews.sorted { $0.date > $1.date } }
-    private func deleteBrew(_ brew: Brew) {
-        context.insert(Tombstone(uuid: brew.uuid, kind: "brew"))
-        context.delete(brew)
-    }
 
     /// 인포박스 행. groups가 있으면 국기/색 점 배지, rounded는 숫자 데이터(고도)
     private struct InfoRow: Identifiable {
@@ -47,6 +45,7 @@ struct BeanDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.s24) {
+                if readOnly { teammateBand }
                 header
                 recipes
                 if !bean.memo.isEmpty {
@@ -72,8 +71,17 @@ struct BeanDetailView: View {
             if !readOnly { Button("편집") { editing = true } }
         }
         .sheet(isPresented: $editing) { BeanFormView(bean: bean) }
-        .sheet(isPresented: $addingBrew) { BrewFormView(bean: bean) }
+        // 기록 추가 = 지금 보고 있는 서빙 탭의 첫 레시피로 채움 (예전: HOT ★ 중 아무거나 — ICED 탭을 보고 있어도 HOT, 가끔 '연하게')
+        .sheet(isPresented: $addingBrew) { BrewFormView(bean: bean, template: visibleServing.flatMap { bean.favoriteBrew(iced: $0) }) }
         .sheet(item: $editingBrew) { BrewFormView(brew: $0) }
+        // 기록 삭제는 다른 기기·웹까지 지워진다 → 레시피 탭처럼 확인 후
+        .confirmationDialog(pendingDelete.count > 1 ? "기록 \(pendingDelete.count)개를 삭제할까요?" : "'\(pendingDelete.first?.method ?? "") \(pendingDelete.first?.servingLabel ?? "")' 기록을 삭제할까요?",
+                            isPresented: Binding(get: { !pendingDelete.isEmpty }, set: { if !$0 { pendingDelete = [] } }),
+                            titleVisibility: .visible) {
+            Button("삭제", role: .destructive) { pendingDelete.forEach(context.delete(brew:)); pendingDelete = [] }
+        } message: {
+            Text("이 추출 기록이 지워지고 동기화된 다른 기기에서도 사라집니다. 원두는 남습니다.")
+        }
         #if DEBUG
         .task {
             try? await Task.sleep(for: .seconds(1))   // 창이 key가 되기 전에는 시트가 뜨지 않는다
@@ -87,6 +95,16 @@ struct BeanDetailView: View {
     }
 
     // MARK: 헤더
+
+    /// 팀원 원두 표시 — 화면만 봐선 누구 원두인지 알 수 없었다
+    private var teammateBand: some View {
+        Label("\(teammateName.isEmpty ? "팀원" : teammateName)의 원두 · 보기 전용", systemImage: "eye")
+            .font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)   // muted는 cardTint 위에서 4.5:1이 안 된다
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Theme.s12).padding(.vertical, Theme.s8)
+            .background(Color.cardTint, in: .rect(cornerRadius: Theme.chip))
+            .accessibilityIdentifier("teammateBand")
+    }
 
     private var header: some View {
         let image = bean.photo.flatMap(Image.init(data:))
@@ -131,29 +149,36 @@ struct BeanDetailView: View {
 
     /// 레시피가 있는 서빙, ICED 먼저 (웹 Recipes와 같음)
     private var servings: [Bool] { [true, false].filter { !bean.recipeCards(iced: $0).isEmpty } }
+    /// 지금 보이는 서빙 탭 (레시피가 없으면 nil)
+    private var visibleServing: Bool? {
+        let list = servings
+        return serving.flatMap { list.contains($0) ? $0 : nil } ?? list.first
+    }
 
     @ViewBuilder private var recipes: some View {
         let list = servings
-        if let first = list.first {
-            let iced = serving.flatMap { list.contains($0) ? $0 : nil } ?? first
+        if let iced = visibleServing {
             VStack(alignment: .leading, spacing: Theme.s12) {
-                HStack(spacing: Theme.s8) {
-                    ForEach(list, id: \.self) { s in
-                        let on = s == iced, color = s ? Color.iced : Color.hot
-                        Button { serving = s } label: {
-                            Text(s ? "ICED" : "HOT").font(.subheadline.weight(.bold))
-                                .padding(.horizontal, 18).padding(.vertical, 7)
-                                .background(on ? color.opacity(0.25) : Color.card, in: .capsule)
-                                .overlay(Capsule().strokeBorder(on ? color : Color.hairline))
-                                .foregroundStyle(Color.ink)
-                                .contentShape(.capsule)
+                // 서빙이 하나뿐이면 탭 대신 카드의 서빙 칩이 말한다
+                if list.count > 1 {
+                    HStack(spacing: Theme.s8) {
+                        ForEach(list, id: \.self) { s in
+                            let on = s == iced, color = s ? Color.iced : Color.hot
+                            Button { serving = s } label: {
+                                Text(s ? "ICED" : "HOT").font(.subheadline.weight(.bold))
+                                    .padding(.horizontal, 18).padding(.vertical, 7)
+                                    .background(on ? color.opacity(0.25) : Color.card, in: .capsule)
+                                    .overlay(Capsule().strokeBorder(on ? color : Color.hairline))
+                                    .foregroundStyle(Color.ink)
+                                    .contentShape(.capsule)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier(s ? "servingICED" : "servingHOT")
+                            .accessibilityAddTraits(on ? .isSelected : [])
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier(s ? "servingICED" : "servingHOT")
-                        .accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }
-                ForEach(bean.recipeCards(iced: iced), id: \.uuid) { BeanRecipeCard(first: $0) }
+                ForEach(bean.recipeCards(iced: iced), id: \.uuid) { BeanRecipeCard(first: $0, showsServing: list.count == 1) }
             }
         }
     }
@@ -253,7 +278,7 @@ struct BeanDetailView: View {
         .contextMenu(forSelectionType: Brew.ID.self) { ids in
             if !readOnly {
                 Button("편집") { editingBrew = brews.first { ids.contains($0.id) } }
-                Button("삭제", role: .destructive) { for brew in brews where ids.contains(brew.id) { deleteBrew(brew) } }
+                Button("삭제", role: .destructive) { pendingDelete = brews.filter { ids.contains($0.id) } }
             }
         } primaryAction: { ids in
             if !readOnly { editingBrew = brews.first { ids.contains($0.id) } }   // 더블클릭
@@ -265,7 +290,7 @@ struct BeanDetailView: View {
         ForEach(brews) { brew in
             Button { if !readOnly { editingBrew = brew } } label: { BrewRow(brew: brew) }
                 .buttonStyle(.plain)
-                .contextMenu { if !readOnly { Button("삭제", role: .destructive) { deleteBrew(brew) } } }
+                .contextMenu { if !readOnly { Button("삭제", role: .destructive) { pendingDelete = [brew] } } }
             if brew != brews.last { Divider().overlay(Color.hairline) }
         }
     }
@@ -283,7 +308,8 @@ struct Stars: View {
                 Image(systemName: "star.fill").font(font).foregroundStyle(i <= rating ? Color.cherry : Color.hairline)
             }
         }
-        .accessibilityLabel(String(repeating: "★", count: max(0, min(5, rating))) + String(repeating: "☆", count: 5 - max(0, min(5, rating))))   // Brew.stars와 같은 문자열 (UI 테스트가 찾는다)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(rating > 0 ? "평점 \(min(5, rating))점" : "평점 없음")   // 글리프 문자열("★★★★☆")은 VoiceOver가 '별 별 별…'로 읽었다
     }
 }
 

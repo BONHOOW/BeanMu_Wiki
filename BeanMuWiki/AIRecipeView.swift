@@ -453,12 +453,13 @@ struct CalibrateSheet: View {
         Section {
             TextField("더 하고 싶은 말 (선택) — 예: 향은 좋은데 끝맛이 텁텁함", text: $memo)
             TextField("실제 추출 시간 (선택) — 예: \(brew.time.isEmpty ? "2:30" : brew.time)", text: $time)
-            HStack {
+            HStack(spacing: 0) {
                 Text("이번 평점")
                 Spacer()
                 ForEach(1...5, id: \.self) { n in
                     Button { rating = rating == n ? nil : n } label: {
                         Image(systemName: "star.fill").foregroundStyle(n <= (rating ?? 0) ? Color.cherry : Color.hairline)
+                            .frame(minWidth: 44, minHeight: 44).contentShape(.rect)   // 별 하나 = 44pt 칸
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(n)점")

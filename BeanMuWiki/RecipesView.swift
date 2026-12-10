@@ -97,15 +97,26 @@ struct RecipeListColumn: View {
 private struct RecipeCard: View {
     let bean: Bean
     let brew: Brew
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.syncEngine) private var engine
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: Theme.s8) {
-                Text(bean.name).font(.headline).foregroundStyle(rowTitle).lineLimit(1)
-                Spacer(minLength: 0)
+            let badges = Group {
                 if brew.isFavorite { Image(systemName: "star.fill").font(.caption).foregroundStyle(Color.cherry) }
                 ServingChip(brew: brew)
                 if !brew.variant.isEmpty { Pill(text: brew.variant) }
+            }
+            // 접근성 큰 글자: 배지를 이름 아래 줄로 — 한 줄에 두면 이름이 한두 자씩 세로로 깨졌다(AX5)
+            if typeSize.isAccessibilitySize {
+                Text(bean.name).font(.headline).foregroundStyle(rowTitle)
+                HStack(alignment: .firstTextBaseline, spacing: Theme.s8) { badges }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.s8) {
+                    Text(bean.name).font(.headline).foregroundStyle(rowTitle).lineLimit(1)
+                    Spacer(minLength: 0)
+                    badges
+                }
             }
             // 라벨은 흐리게, 값은 굵게. 라벨·값 쌍 단위로 줄바꿈 (좁은 iPhone에서 "비율 / 1:9"가 갈라지지 않게)
             FlowLayout(spacing: 10) {
@@ -118,7 +129,9 @@ private struct RecipeCard: View {
             }
             .font(.subheadline).fontDesign(.rounded).monospacedDigit()
             if !brew.grindParts.isEmpty {
-                FlowLayout(spacing: 4) { ForEach(brew.grindParts, id: \.self) { Pill(text: $0) } }
+                // 목록에선 내 장비 그라인더 값만(웹 레시피 목록과 같음) — 카드마다 칩 5개로 한 화면에 두 장 보이던 것. 모르면 전부
+                let parts = myGrindParts(brew.grindParts, grinders: AIJob.shared.equipment?.grinders) ?? brew.grindParts
+                FlowLayout(spacing: 4) { ForEach(parts, id: \.self) { Pill(text: $0) } }
             }
             let others = bean.dripperSiblings(of: brew).count - 1
             let methods = others > 0 ? "\(brew.method) 외 \(others)" : brew.method
@@ -127,6 +140,7 @@ private struct RecipeCard: View {
             Text(summary.joined(separator: " · ")).font(.caption).foregroundStyle(rowMeta).lineLimit(1)
             if !bean.cupNotes.isEmpty { FlavorDots(tags: bean.cupNotes) }
         }
+        .task(id: engine?.auth.isSignedIn) { await AIJob.shared.loadEquipmentIfNeeded(TeamStore.auth(engine)) }   // 카드가 여러 장이어도 한 번만 받음
     }
 }
 

@@ -96,6 +96,8 @@ import SwiftData
 extension EnvironmentValues {
     /// 팀원 원두를 볼 때 true — 편집·기록·삭제·AI 맛 보정을 숨긴다(타이머는 그대로)
     @Entry var readOnly = false
+    /// 보고 있는 팀원 이름 — 원두 문서 위 "OO의 원두 · 보기 전용" 띠. 모르면(Mac 새로고침 중) ""
+    @Entry var teammateName = ""
 }
 
 /// 팀원 목록 행: 이름 · 원두 수
@@ -103,7 +105,7 @@ struct MemberRow: View {
     let member: FirestoreSync.Member
     var body: some View {
         Label { Text(member.name) } icon: { Image(systemName: "person.crop.circle") }
-            .badge(member.beanCount)
+            .badge(Text("원두 \(member.beanCount)"))   // 숫자만이면 무엇의 수인지 안 보였다
     }
 }
 
@@ -112,11 +114,24 @@ struct TeamStatus: View {
     let team: TeamStore
     var member: FirestoreSync.Member?
     @Environment(\.syncEngine) private var engine
+    @State private var showingSettings = false
 
     var body: some View {
         if !TeamStore.ready(engine) {
-            ContentUnavailableView("Google 로그인이 필요해요", systemImage: "person.2",
-                                   description: Text("설정에서 웹 빈무위키와 같은 Google 계정으로 로그인하면 팀원 원두를 볼 수 있어요."))
+            ContentUnavailableView {
+                Label("Google 로그인이 필요해요", systemImage: "person.2")
+            } description: {
+                Text("설정에서 웹 빈무위키와 같은 Google 계정으로 로그인하면 팀원 원두를 볼 수 있어요.")
+            } actions: {
+                // 막다른 안내였다 → 바로 설정(로그인 버튼·오류 안내가 있는 곳)으로
+                #if os(macOS)
+                SettingsLink { Text("설정 열기") }
+                #else
+                Button("설정 열기") { showingSettings = true }
+                    .buttonStyle(.borderedProminent).tint(.cta)
+                    .sheet(isPresented: $showingSettings) { SettingsView() }
+                #endif
+            }
         } else if let error = team.error {
             ContentUnavailableView("불러오지 못했어요", systemImage: "exclamationmark.triangle", description: Text(error))
         } else if let member {
@@ -188,6 +203,7 @@ struct TeamView: View {
             }
         }
         .environment(\.readOnly, true)
+        .environment(\.teammateName, member?.name ?? "")
         .onChange(of: member) { bean = nil }
     }
 }

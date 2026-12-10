@@ -10,9 +10,11 @@ struct BrewFormView: View {
     private let bean: Bean?   // 새 기록일 때만 세팅
     private var isNew: Bool { bean != nil }
     @State private var before: Snapshot.BrewDTO   // 편집 전 지문
+    private var onSave: () -> Void = {}
 
-    init(bean: Bean) {
-        let brew = Brew(template: bean.favoriteBrew)
+    /// template = 원두 문서에서 지금 보이는 레시피(고른 서빙 탭의 첫 카드). 없으면 HOT ★ → ICED ★ → 최근 기록
+    init(bean: Bean, template: Brew? = nil) {
+        let brew = Brew(template: template ?? bean.favoriteBrew)
         brew.isFavorite = bean.brews.isEmpty
         _brew = State(initialValue: brew)
         _before = State(initialValue: Snapshot.BrewDTO(brew))
@@ -25,8 +27,8 @@ struct BrewFormView: View {
         bean = nil
     }
 
-    /// 추출 카드의 "추출 끝": 이 레시피대로 새 기록을 만들고 실측 시간만 채운다. 평점·기준 레시피는 비워 둔다.
-    init(bean: Bean, template: Brew, measuredTime: String) {
+    /// 추출 카드의 "기록하기": 이 레시피대로 새 기록을 만들고 실측 시간만 채운다. 평점·기준 레시피는 비워 둔다. onSave = 저장됐을 때(카드가 타이머를 되돌림)
+    init(bean: Bean, template: Brew, measuredTime: String, onSave: @escaping () -> Void) {
         let brew = Brew(template: template)
         brew.time = measuredTime
         brew.rating = 0
@@ -34,6 +36,7 @@ struct BrewFormView: View {
         _brew = State(initialValue: brew)
         _before = State(initialValue: Snapshot.BrewDTO(brew))
         self.bean = bean
+        self.onSave = onSave
     }
 
     var body: some View {
@@ -125,13 +128,14 @@ struct BrewFormView: View {
                     }
                 }
                 Section("평가") {
-                    HStack {
+                    HStack(spacing: 0) {
                         Text("평점")
                         Spacer()
                         ForEach(1...5, id: \.self) { i in
                             Button { brew.rating = i } label: {
                                 Image(systemName: "star.fill").font(.title3)
                                     .foregroundStyle(i <= brew.rating ? Color.cherry : Color.hairline)
+                                    .frame(minWidth: 44, minHeight: 44).contentShape(.rect)   // 별 하나 = 44pt 칸 (글리프만 눌리면 젖은 손으로 옆 별을 누른다)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("\(i)점")
@@ -217,6 +221,7 @@ struct BrewFormView: View {
             brew.bean = bean
         }
         if brew.isFavorite { brew.bean?.setFavorite(brew) }   // 같은 서빙의 다른 ★만 해제
+        onSave()
         dismiss()
     }
 }

@@ -29,9 +29,10 @@ final class Bean {
 
     init(name: String = "") { self.name = name }
 
-    /// HOT 기준 레시피(★) → 아무 서빙의 ★ → 가장 최근 기록
+    /// HOT 기준 레시피(★) → ICED ★ → 가장 최근 기록. ★가 여럿이면 드리퍼 목록 순·기본 변형 먼저 —
+    /// brews는 순서 없는 관계라 `first { ★ }`는 열 때마다 다른 ★('연하게' 포함)를 집었다
     var favoriteBrew: Brew? {
-        brews.first { $0.isFavorite && !$0.isIced } ?? brews.first { $0.isFavorite } ?? brews.max { $0.date < $1.date }
+        favoriteBrews(iced: false).first(where: \.isFavorite) ?? favoriteBrews(iced: true).first(where: \.isFavorite) ?? brews.max { $0.date < $1.date }
     }
 
     /// 해당 서빙(HOT/ICED)의 기준 레시피들 — 드리퍼(method)마다 하나씩, 드리퍼 목록 순. ★가 하나도 없으면 그 서빙의 가장 최근 기록 하나
@@ -271,6 +272,21 @@ func canonicalMethod(_ raw: String) -> String {
     ]
     if let hit = aliases[key] { return hit }
     return brewMethods.first { matchKey($0) == key } ?? raw.trimmingCharacters(in: .whitespaces)
+}
+
+/// 그라인더 조각("S5 PRO 6.1", "매버릭 85클릭")이 장비 이름("타임모어 S5 PRO", "홀츠클로츠 매버릭 1.0")의 것인지 — 웹 splitGrind와 같은 규칙:
+/// 끝의 눈금을 뗀 이름(grinderName, 모델명 C40·E80은 남음)을 띄어쓰기·대소문자 무시하고, 어느 쪽이 다른 쪽을 포함해도 같은 그라인더
+func grindPart(_ part: String, isFor grinder: String) -> Bool {
+    let key = { (s: String) in s.filter { !$0.isWhitespace }.lowercased() }
+    let model = key(AIRecipe.grinderName(part)), name = key(grinder)
+    return !model.isEmpty && (name.contains(model) || model.contains(name))   // 빈 키는 모든 이름에 포함돼 버린다
+}
+
+/// 내 장비 그라인더의 조각만. nil = 전부 보여 준다: 장비를 모름 · 5대 전부(기본) · 맞는 조각 없음 (웹 splitGrind와 같음)
+func myGrindParts(_ parts: [String], grinders: [String]?) -> [String]? {
+    guard let grinders, grinders.count < AIRecipe.grinders.count else { return nil }
+    let mine = parts.filter { part in grinders.contains { grindPart(part, isFor: $0) } }
+    return mine.isEmpty ? nil : mine
 }
 
 /// "레몬, 꿀,  " → ["레몬", "꿀"]. 공백 제거, 빈 항목과 중복(existing 포함) 제외.

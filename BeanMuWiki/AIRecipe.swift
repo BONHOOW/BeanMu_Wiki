@@ -399,6 +399,19 @@ extension AIRecipe {
         equipment = (try? await AIRecipe.loadEquipment(auth)) ?? AIRecipe.Equipment(saved: nil)
     }
 
+    /// 레시피 카드의 '내 그라인더'(GrindChips)용 — 아직 모를 때 한 번만(카드가 여러 장이어도). 로그인 전·실패면 nil로 둬 전부 보이고 다음에 다시
+    func loadEquipmentIfNeeded(_ auth: GoogleAuth?) async {
+        #if DEBUG
+        // `-debugGrinders "코만단테 C40,타임모어 S5 PRO"`: 로그인 없이 내 그라인더 접힘 화면 검증용
+        if equipment == nil, let g = debugArg("-debugGrinders") { equipment = .init(drippers: AIRecipe.Equipment.standard.drippers, grinders: g.components(separatedBy: ",")) }
+        #endif
+        guard equipment == nil, let auth, !loadingEquipment else { return }
+        loadingEquipment = true
+        defer { loadingEquipment = false }
+        if let e = try? await AIRecipe.loadEquipment(auth), equipment == nil { equipment = e }
+    }
+    private var loadingEquipment = false
+
     /// 고른 장비를 바로 쓰고 계정에 저장(실패해도 이번 작업엔 그대로)
     func setEquipment(_ e: AIRecipe.Equipment, _ auth: GoogleAuth?) {
         equipment = e

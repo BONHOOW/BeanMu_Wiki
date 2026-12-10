@@ -7,13 +7,14 @@ import SwiftData
 struct DripperBrewCard: View {
     let brew: Brew
     @State private var picked: Brew?
+    @State private var timer = BrewTimer()   // 여기 둔다: 드리퍼를 바꾸면 카드가 새로 만들어져(.id) 카드 안 타이머가 말없이 0:00이 됐다
 
     var body: some View {
         let siblings = brew.bean?.dripperSiblings(of: brew) ?? [brew]
         let current = picked.flatMap { siblings.contains($0) ? $0 : nil } ?? brew
-        BrewCardView(brew: current).id(current)
+        BrewCardView(brew: current, timer: timer).id(current)
             .safeAreaInset(edge: .top, spacing: 0) {
-                if siblings.count > 1 {
+                if siblings.count > 1, !timer.started {   // 추출 중엔 숨김 — 재는 도중 레시피가 바뀌면 단계가 안 맞는다
                     Picker("드리퍼", selection: Binding(get: { current }, set: { picked = $0 })) {
                         ForEach(siblings, id: \.uuid) { Text($0.method).tag($0) }
                     }
@@ -30,6 +31,7 @@ struct DripperBrewCard: View {
 /// 드리퍼 선택 → 서빙·★/최근 기록·평점 → 조건(시간 포함) → 그라인더 → 단계 → 노트 두 줄 + 더 보기 → 타이머로 추출
 struct BeanRecipeCard: View {
     let first: Brew
+    var showsServing = false   // 위에 ICED/HOT 탭이 없을 때(서빙이 하나뿐)만 카드에 서빙 칩
     @State private var picked: Brew?
     @State private var notesExpanded = false
     @State private var calibrating: Brew?   // AI 맛 보정 시트 (지금 고른 드리퍼의 레시피)
@@ -47,31 +49,34 @@ struct BeanRecipeCard: View {
                 .accessibilityIdentifier("recipeDripperPicker")
             }
             // 한 줄에 안 들어가면(큰 글자·좁은 화면) 두 줄로 — 2026-12-03 아이폰 17e + 아주 큰 글자에서 한 자씩 세로로 깨짐
+            // 서빙은 위 ICED/HOT 탭이, 드리퍼는 위 세그먼트가 이미 말한다 → 겹치는 것만 뺀다. 변형(연하게)은 카드마다 달라 남김
+            let title = siblings.count > 1 ? brew.variant : brew.methodVariantLabel
             let serving = HStack(alignment: .firstTextBaseline, spacing: Theme.s8) {
-                ServingChip(brew: brew)
-                Text(brew.methodVariantLabel).font(.headline)
+                if showsServing { ServingChip(brew: brew) }
+                if !title.isEmpty { Text(title).font(.headline) }
             }
             let star = HStack(alignment: .firstTextBaseline, spacing: Theme.s8) {
-                Text(brew.isFavorite ? "★ 기준 레시피" : "최근 기록").font(.caption.weight(.semibold))
-                    .foregroundStyle(brew.isFavorite ? Color.cherry : Color.muted)
+                // cherry는 글자색 금지(4.4:1) — ★만 cherry
+                if brew.isFavorite {
+                    Text("\(Text("★").foregroundStyle(Color.cherry)) 기준 레시피").foregroundStyle(Color.ink)
+                } else {
+                    Text("최근 기록").foregroundStyle(Color.muted)
+                }
                 if brew.rating > 0 { Stars(rating: brew.rating) }
             }
+            .font(.caption.weight(.semibold))
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.s8) { serving; star }
                 VStack(alignment: .leading, spacing: Theme.s4) { serving; star }
             }
             ConditionStrip(items: brew.conditionItems)
-            if !brew.grindParts.isEmpty {
-                FlowLayout(spacing: 6) {
-                    ForEach(brew.grindParts, id: \.self) { Pill(text: $0, font: .subheadline.weight(.semibold)) }
-                }
-            }
+            if !brew.grindParts.isEmpty { GrindChips(parts: brew.grindParts) }
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(brew.steps.indices, id: \.self) { i in
                     Divider().overlay(Color.hairline)
                     StepRow(time: brew.steps[i].timeText, grams: brew.steps[i].grams.gramsText, note: brew.steps[i].note, state: .upcoming)
                 }
-                if let end = brew.endSeconds {
+                if !brew.steps.isEmpty, let end = brew.endSeconds {   // 단계 없는 레시피에 종료 행만 덩그러니 남지 않게
                     Divider().overlay(Color.hairline)
                     StepRow(time: PourStep.timeString(end), grams: "", note: "드리퍼 제거 / 추출 종료", state: .upcoming)
                 }
@@ -133,14 +138,21 @@ struct StepRow: View {
 
 struct BrewCardView: View {
     let brew: Brew
-    @State private var timer = BrewTimer()
+    let timer: BrewTimer   // DripperBrewCard가 가진다(드리퍼를 바꿔도 측정 유지)
     @State private var notesExpanded = false
     @State private var finishing = false
     @State private var confirmingReset = false
+    @State private var confirmingLeave = false
+    @State private var scroll = ScrollPosition(edge: .top)
     @Environment(\.readOnly) private var readOnly   // 팀원 원두: 타이머만, 기록하기 없음
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.isPresented) private var isPresented   // 밀어 넣어진 화면(뒤로가 있음). Mac 레시피 상세 열 첫 화면은 false
+    // 큰 숫자도 글자 크기를 따라 — 목표 g > 남은 초 > 경과 순서가 큰 글자에서도 유지되게
+    @ScaledMetric(relativeTo: .largeTitle) private var targetSize: CGFloat = 64
+    @ScaledMetric(relativeTo: .largeTitle) private var waitSize: CGFloat = 34
 
     @State private var cupML: Int?            // nil = 레시피 그대로
-    @State private var iceFill = IceFill.full
+    @State private var iceFill = IceFill.some   // '가득'이 기본이면 처음부터 자기 경고가 떴다
     @State private var strength = Strength.normal
 
     /// 컵(양)과 농도를 적용한 사본을 본다 (타이머·단계표·기록 생성이 전부 이걸 읽는다). 컵은 비율 유지, 농도는 원두만 조정
@@ -159,23 +171,50 @@ struct BrewCardView: View {
             let phase = timer.started ? times.lastIndex { Double($0) <= elapsed } : nil
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    header
-                    cupPicker
+                    // 추출 중엔 조건·컵·농도를 한 줄로 접고 '지금' 패널을 맨 위로 — 주전자 앞에서 볼 건 다음 목표뿐
+                    if timer.started {
+                        summary
+                    } else {
+                        header
+                        cupPicker
+                    }
                     nowPanel(elapsed: elapsed, phase: phase)
                     stepList(phase: phase)
                     notes
                 }
                 .padding()
             }
+            .scrollPosition($scroll)
             .background(Color.canvas)
             .sensoryFeedback(trigger: phase) { _, new in
                 new == steps.count && endSeconds != nil ? .success : .impact
             }
         }
+        .onChange(of: timer.started) { _, on in if on { scroll.scrollTo(edge: .top) } }   // 단계표까지 내려 둔 채 시작해도 패널이 보이게
         .navigationTitle("추출 카드")
         .toolbarTitleDisplayMode(.inline)
         #if os(iOS)
         .toolbar(.hidden, for: .tabBar)
+        #endif
+        // 재는 중 뒤로·가장자리 스와이프는 측정을 말없이 버렸다 → 뒤로를 숨기고(스와이프도 막힘) 물어보는 버튼으로
+        .navigationBarBackButtonHidden(timer.started && isPresented)
+        .toolbar {
+            if timer.started && isPresented {
+                ToolbarItem(placement: .navigation) {
+                    Button("나가기", systemImage: "chevron.backward") { confirmingLeave = true }
+                        .accessibilityIdentifier("leaveBrew")
+                        .confirmationDialog("추출 중이에요. 나갈까요?", isPresented: $confirmingLeave, titleVisibility: .visible) {
+                            if !readOnly { Button("기록하기") { finish() } }
+                            Button("기록하지 않고 나가기", role: .destructive) { reset(); dismiss() }
+                            Button("취소", role: .cancel) {}
+                        } message: {
+                            Text("기록하지 않고 나가면 지금까지 측정한 시간이 사라집니다.")
+                        }
+                }
+            }
+        }
+        #if DEBUG
+        .task { if CommandLine.arguments.contains("-debugStartTimer"), !timer.started { start() } }   // 스크린샷용: 추출 중 화면
         #endif
         .safeAreaBar(edge: .bottom) {
             HStack {
@@ -204,7 +243,8 @@ struct BrewCardView: View {
         }
         .sheet(isPresented: $finishing) {
             if let bean = brew.bean {
-                BrewFormView(bean: bean, template: plan, measuredTime: PourStep.timeString(Int(timer.elapsed(at: .now))))
+                // 저장하면 측정은 기록에 남았으니 타이머를 처음으로 — 그대로 두면 나갈 때 또 '기록하기'를 묻고 두 번 기록될 수 있다
+                BrewFormView(bean: bean, template: plan, measuredTime: PourStep.timeString(Int(timer.elapsed(at: .now)))) { reset() }
             }
         }
         .onDisappear { keepScreenAwake(false) }
@@ -214,45 +254,64 @@ struct BrewCardView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(brew.bean?.name ?? "").font(.title2.bold()).foregroundStyle(Color.ink)
+            // 이름 옆에 안 들어가면(긴 이름·큰 글자) 배지를 아랫줄로 — AX5에서 이름이 한두 자씩 세로로 깨졌다
+            let name = Text(brew.bean?.name ?? "").font(.title2.bold()).foregroundStyle(Color.ink)
+            let badges = Group {
                 if brew.isFavorite { Pill(text: "★ 기준 레시피", fill: Color.cherry.opacity(0.18)) }
                 ServingChip(brew: brew)
                 if !plan.variant.isEmpty { Pill(text: plan.variant) }
             }
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) { name; badges }
+                VStack(alignment: .leading, spacing: Theme.s4) { name; FlowLayout(spacing: 6) { badges } }
+            }
             let origin = [brew.method, brew.bean?.countryText ?? "", brew.bean?.roastLevel ?? ""].filter { !$0.isEmpty }
             Text(origin.joined(separator: " · ")).font(.subheadline).foregroundStyle(Color.muted)
             ConditionStrip(items: plan.conditionItems)
-            if !plan.grindParts.isEmpty {   // 그라인더마다 칩 하나 — 점으로만 이어 붙이면 어디서 끊기는지 안 보인다
-                FlowLayout(spacing: 6) {
-                    ForEach(plan.grindParts, id: \.self) { Pill(text: $0, font: .subheadline.weight(.semibold)) }
-                }
-            }
+            if !plan.grindParts.isEmpty { GrindChips(parts: plan.grindParts) }   // 그라인더마다 칩 하나 — 점으로만 이어 붙이면 어디서 끊기는지 안 보인다
         }
     }
 
-    /// 컵 용량 + 얼음 정도 → 원두·물·얼음·단계 g를 비율 그대로 곱한다. 타이머가 돌기 시작하면 잠근다.
+    /// 추출 중 맨 위 한 줄: 원두 · 드리퍼 · 컵 · 원두 g · 비율 · 온도. 분쇄는 이미 끝난 일이라 뺀다
+    private var summary: some View {
+        let parts = [brew.bean?.name, plan.methodVariantLabel, cupML.map { "\($0)ml" }, plan.doseGrams.map { "원두 " + $0.gramsText }, plan.ratioText, plan.waterTempC.map { "\($0)℃" }]
+        return Text(parts.compactMap { $0 }.joined(separator: " · "))
+            .font(.subheadline).monospacedDigit().foregroundStyle(Color.muted).lineLimit(2)
+    }
+
+    /// 세그먼트 위 작은 라벨 — iOS 세그먼트 피커는 제목을 그리지 않아 "레시피 · 355 · 473"이 무엇인지 안 보였다(조건 셀과 같은 '라벨 위 · 값 아래')
+    private func labeled(_ title: String, @ViewBuilder _ picker: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: Theme.s4) {
+            Text(title).font(.caption).foregroundStyle(Color.muted)
+            picker().pickerStyle(.segmented).labelsHidden()
+        }
+    }
+
+    /// 컵 용량 + 얼음 정도 → 원두·물·얼음·단계 g를 비율 그대로 곱한다. 타이머가 돌기 시작하면 접힌다(summary).
     private var cupPicker: some View {
         VStack(alignment: .leading, spacing: Theme.s8) {
-            Picker("컵", selection: $cupML) {
-                Text("레시피").tag(Int?.none)
-                ForEach(BrewCardView.cupPresets, id: \.self) { Text("\($0)").tag(Int?.some($0)) }
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("cupPicker")
-            if cupML != nil, brew.isIced {
-                Picker("얼음", selection: $iceFill) {
-                    ForEach(IceFill.allCases, id: \.self) { Text($0.label).tag($0) }
+            labeled("컵") {
+                Picker("컵", selection: $cupML) {
+                    Text("그대로").tag(Int?.none)
+                    ForEach(BrewCardView.cupPresets, id: \.self) { Text("\($0)ml").tag(Int?.some($0)) }
                 }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("iceFillPicker")
+                .accessibilityIdentifier("cupPicker")
+            }
+            if cupML != nil, brew.isIced {
+                labeled("얼음") {
+                    Picker("얼음", selection: $iceFill) {
+                        ForEach(IceFill.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }
+                    .accessibilityIdentifier("iceFillPicker")
+                }
             }
             // 농도: 원두만 바꾼다 (연하게 ×0.75 = GPT '연하게' 버전과 같은 규칙). 기록하기를 누르면 변형 이름이 붙어 별도 ★로 남는다
-            Picker("농도", selection: $strength) {
-                ForEach(Strength.allCases, id: \.self) { Text($0.label).tag($0) }
+            labeled("농도") {
+                Picker("농도", selection: $strength) {
+                    ForEach(Strength.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                .accessibilityIdentifier("strengthPicker")
             }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("strengthPicker")
             if strength != .normal, let dose = plan.doseGrams {
                 let ratio = [plan.ratioText, plan.isIced ? plan.finalRatioText.map { "최종 " + $0 } : nil].compactMap { $0 }.joined(separator: " · ")
                 Text("원두 \(dose.gramsText) → \(ratio). 물·얼음·분쇄·온도는 그대로 — \(strength == .light ? "떫으면 한 눈금 굵게" : "텁텁하면 한 눈금 가늘게")")
@@ -276,7 +335,6 @@ struct BrewCardView: View {
                 }
             }
         }
-        .disabled(timer.started)
     }
 
     /// 자주 쓰는 컵 (ml). 직접 입력은 필요해지면 추가
@@ -297,31 +355,36 @@ struct BrewCardView: View {
         if !timer.started {
             Text("타이머를 시작하면 단계가 순서대로 안내됩니다").foregroundStyle(Color.muted)
         } else {
+            // 크기 순서 = 읽는 순서: 지금(아직 안 왔으면 다음) 푸어의 저울 목표 g → 다음까지 남은 초 → 경과 시간
             VStack(alignment: .leading, spacing: 8) {
-                Text(PourStep.timeString(Int(elapsed)))
-                    .font(.system(size: 56, weight: .semibold, design: .rounded)).foregroundStyle(Color.ink)
-                    .accessibilityIdentifier("elapsedTime")
-                if let phase {
-                    Text(phase < steps.count ? "지금 · \(phase + 1)차 푸어 → \(target(phase))" : "지금 · 드리퍼 제거 · 추출 종료")
-                        .font(.title3.weight(.semibold)).foregroundStyle(Color.brand)
-                    if phase < steps.count, !steps[phase].note.isEmpty {
-                        let s = steps[phase].flowSplit
+                let pour = phase ?? 0   // 첫 단계가 0:00보다 늦으면 그 단계를 미리 보여 준다
+                if pour < steps.count {
+                    Text("\(phase == nil ? "다음" : "지금") · \(pour + 1)차 푸어").font(.headline).foregroundStyle(Color.brand)
+                    Text(target(pour))
+                        .font(.system(size: targetSize, weight: .bold, design: .rounded)).foregroundStyle(Color.ink)
+                        .lineLimit(1).minimumScaleFactor(0.5)
+                        .accessibilityLabel("저울 목표 \(target(pour))")
+                    if phase != nil, !steps[pour].note.isEmpty {
+                        let s = steps[pour].flowSplit
                         HStack(alignment: .firstTextBaseline, spacing: Theme.s8) {
-                            if let flow = s.flow { Pill(text: flow, fill: .brand, foreground: .white, font: .title3.weight(.bold)) }
+                            if let flow = s.flow { Pill(text: flow, fill: .cta, foreground: .white, font: .title3.weight(.bold)) }   // brand(다크 #6DBB84)에 흰 글자는 대비 부족
                             Text(s.rest).foregroundStyle(Color.muted)
                         }
                     }
+                } else if phase != nil {
+                    Text("지금").font(.headline).foregroundStyle(Color.brand)
+                    Text("드리퍼 제거 · 추출 종료").font(.title.bold()).foregroundStyle(Color.ink)
                 } else {
-                    Text("지금 · 대기").font(.title3.weight(.semibold)).foregroundStyle(Color.brand)
+                    Text("지금 · 대기").font(.headline).foregroundStyle(Color.brand)
                 }
                 let next = (phase ?? -1) + 1
                 if next < times.count {
                     let wait = max(0, Int((Double(times[next]) - elapsed).rounded(.up)))
                     let start = Double(phase.map { times[$0] } ?? 0), end = Double(times[next])
                     let progress = end > start ? min(1, max(0, (elapsed - start) / (end - start))) : 1
-                    // 다음 단계: 남은 초가 가장 큰 숫자, 그 아래 목표와 메모. 진행 바는 지금 단계가 얼마나 지났는지
+                    // 다음 단계: 남은 초, 그 옆에 시각과 목표, 아래 메모. 진행 바는 지금 단계가 얼마나 지났는지
                     HStack(alignment: .firstTextBaseline, spacing: Theme.s8) {
-                        Text("\(wait)").font(.system(size: 34, weight: .bold, design: .rounded)).foregroundStyle(wait <= 5 ? Color.cherry : Color.ink)
+                        Text("\(wait)").font(.system(size: waitSize, weight: .bold, design: .rounded)).foregroundStyle(wait <= 5 ? Color.cherry : Color.ink)
                             .contentTransition(.numericText(countsDown: true)).animation(.default, value: wait)
                         Text("초 후 · \(PourStep.timeString(times[next])) → \(target(next))").font(.subheadline).foregroundStyle(Color.ink)
                     }
@@ -333,6 +396,13 @@ struct BrewCardView: View {
                     ProgressView(value: progress).tint(.brand).padding(.top, Theme.s4)
                         .accessibilityHidden(true)
                 }
+                HStack(alignment: .firstTextBaseline, spacing: Theme.s8) {
+                    Text("경과").font(.subheadline).foregroundStyle(Color.muted)
+                    Text(PourStep.timeString(Int(elapsed)))
+                        .font(.title2.weight(.semibold)).foregroundStyle(Color.ink)
+                        .accessibilityIdentifier("elapsedTime")
+                }
+                .padding(.top, Theme.s4)
             }
             .font(.system(.body, design: .rounded)).monospacedDigit()
         }
@@ -346,7 +416,7 @@ struct BrewCardView: View {
             ForEach(steps.indices, id: \.self) { i in
                 StepRow(time: steps[i].timeText, grams: steps[i].grams.gramsText, note: steps[i].note, state: state(i, phase))
             }
-            if let endSeconds {
+            if !steps.isEmpty, let endSeconds {   // 단계 없는 레시피는 종료 행만 덩그러니 → 숨김 (타이머의 종료 카운트다운은 그대로)
                 StepRow(time: PourStep.timeString(endSeconds), grams: "", note: "드리퍼 제거 / 추출 종료", state: state(steps.count, phase))
             }
         }
@@ -398,6 +468,33 @@ enum Strength: CaseIterable {
     var label: String { switch self { case .normal: "기본"; case .light: "연하게"; case .strong: "진하게" } }
     var factor: Double { switch self { case .normal: 1; case .light: 0.75; case .strong: 1.2 } }
     var variant: String { switch self { case .normal: ""; case .light: "연하게"; case .strong: "진하게" } }
+}
+
+/// 그라인더 칩 — 내 장비 그라인더 눈금을 앞에 굵게, 나머지는 '다른 그라인더 N'을 눌러야 보인다(5대를 다 읽고 내 것을 찾던 수고).
+/// 내 장비를 모르거나(로그인 전·-inMemory) 5대 전부(기본)거나 맞는 조각이 없으면 예전처럼 전부 보인다
+struct GrindChips: View {
+    let parts: [String]
+    @State private var expanded = false
+    @Environment(\.syncEngine) private var engine
+
+    var body: some View {
+        let mine = myGrindParts(parts, grinders: AIJob.shared.equipment?.grinders)
+        let others = mine.map { m in parts.filter { !m.contains($0) } } ?? []
+        VStack(alignment: .leading, spacing: 0) {
+            FlowLayout(spacing: 6) {
+                ForEach(mine ?? parts, id: \.self) {
+                    Pill(text: $0, fill: mine == nil ? .cardTint : Color.brand.opacity(0.14), font: .subheadline.weight(mine == nil ? .semibold : .bold))
+                }
+                if expanded { ForEach(others, id: \.self) { Pill(text: $0, font: .subheadline) } }
+            }
+            if !others.isEmpty {   // 칩 줄 밖 한 줄 — 칩 사이에 두면 44pt로 키울 수 없다(줄이 위로 맞춰져 어긋남)
+                Button(expanded ? "접기" : "다른 그라인더 \(others.count)") { expanded.toggle() }
+                    .font(.subheadline).buttonStyle(.borderless).foregroundStyle(Color.brand)   // tint는 원두 문서의 ink 글자색에 덮여 그냥 글자처럼 보였다
+                    .frame(minHeight: 44).contentShape(.rect)
+            }
+        }
+        .task(id: engine?.auth.isSignedIn) { await AIJob.shared.loadEquipmentIfNeeded(TeamStore.auth(engine)) }
+    }
 }
 
 /// 컵에 얼음을 얼마나 채우는지 → 실제 음료가 차지하는 비율. 얼음 가득이면 액체는 컵의 60%쯤이다.

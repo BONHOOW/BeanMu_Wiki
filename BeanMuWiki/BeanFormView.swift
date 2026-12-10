@@ -23,8 +23,8 @@ struct BeanFormView: View {
         NavigationStack {
             Form {
                 Section("원두") {
-                    field("원두명", $bean.name, prompt: "예: 에티오피아 예가체프 G1").accessibilityIdentifier("nameField")
-                    field("로스터리", $bean.roaster, prompt: "예: 프릳츠").accessibilityIdentifier("roasterField")
+                    field("원두명", $bean.name, prompt: "예: 에티오피아 예가체프 G1", id: "nameField")
+                    field("로스터리", $bean.roaster, prompt: "예: 프릳츠", id: "roasterField")
                     Picker("유형", selection: $bean.isBlend) {
                         Text("싱글 오리진").tag(false)
                         Text("블렌드").tag(true)
@@ -37,11 +37,7 @@ struct BeanFormView: View {
                     OptionPickerRow(title: bean.isBlend ? "구성 산지" : "원산지 (국가)", value: $bean.country, groups: BeanOptions.countries, id: "country")
                     field("지역", $bean.region, prompt: "예: 예가체프 코체레")
                     field("농장", $bean.farm, prompt: "예: 바나코 워시드 스테이션")
-                    #if os(macOS)
                     field("고도", $bean.altitude, prompt: "예: 1,900~2,100m")
-                    #else
-                    field("고도 (예: 1,900~2,100m)", $bean.altitude)
-                    #endif
                     OptionPickerRow(title: "품종", value: $bean.variety, groups: BeanOptions.varieties, id: "variety")
                     OptionPickerRow(title: "가공 방식", value: $bean.process, groups: BeanOptions.processes, id: "process")
                 } header: {
@@ -119,12 +115,14 @@ struct BeanFormView: View {
         }
     }
 
-    /// macOS 그룹 폼은 title을 왼쪽 라벨로 쓰므로 prompt를 따로 준다. iOS는 title이 placeholder 겸 라벨.
-    private func field(_ title: String, _ text: Binding<String>, prompt: String? = nil) -> some View {
+    /// 라벨은 늘 보인다: macOS 그룹 폼은 title을 왼쪽 라벨로 그리고, iOS는 LabeledContent로 같은 모양을 만든다
+    /// (예전 iOS는 title이 placeholder뿐이라 값을 채우면 무슨 칸인지 사라졌다)
+    private func field(_ title: String, _ text: Binding<String>, prompt: String, id: String = "") -> some View {
+        let input = TextField(title, text: text, prompt: Text(prompt)).accessibilityIdentifier(id)
         #if os(macOS)
-        TextField(title, text: text, prompt: prompt.map { Text($0) })
+        return input
         #else
-        TextField(title, text: text)
+        return LabeledContent(title) { input.multilineTextAlignment(.trailing) }
         #endif
     }
 

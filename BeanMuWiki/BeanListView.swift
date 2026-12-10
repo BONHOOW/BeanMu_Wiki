@@ -67,7 +67,7 @@ struct BeanListView: View {
 }
 
 /// 원두 목록 열. `beans`는 이미 사이드바 필터가 적용된 배열, `search`는 이름·로스터리·원산지·지역·가공·컵노트 검색(웹과 같음).
-/// iOS는 카드 행, macOS는 기본 선택 하이라이트가 있는 평행. 삭제: 컨텍스트 메뉴·⌫(확인 후), iOS 스와이프(즉시).
+/// iOS는 카드 행, macOS는 기본 선택 하이라이트가 있는 평행. 삭제: 컨텍스트 메뉴·⌫·iOS 스와이프 모두 확인 후.
 struct BeanListColumn: View {
     let beans: [Bean]
     @Binding var selection: Bean?
@@ -98,13 +98,16 @@ struct BeanListColumn: View {
                             .contextMenu { if !readOnly { Button("삭제", role: .destructive) { pendingDelete = bean } } }
                             .cardRow()
                     }
-                    .onDelete(perform: readOnly ? nil : { offsets in
-                        for i in offsets { delete(section.beans[i]) }
-                    })
+                    // 스와이프도 확인을 거친다 — 원두와 기록 전부가 다른 기기·웹에서까지 지워진다
+                    .onDelete(perform: readOnly ? nil : { offsets in pendingDelete = offsets.first.map { section.beans[$0] } })
                 }
             }
         }
         .cardList()
+        #if os(macOS)
+        // 빈 목록이 먼저 그려진 뒤 들어온 행은 macOS List가 높이를 못 재 한 줄로 눌린다(첫 동기화·팀원 원두, 2026-12-10 실측) → 처음 채워질 때 목록을 새로 만든다
+        .id(beans.isEmpty)
+        #endif
         .overlay {
             if !search.isEmpty, filtered.isEmpty { ContentUnavailableView.search(text: search) }
         }
@@ -127,28 +130,42 @@ struct BeanListColumn: View {
 /// 목록 행: 56pt 사진(없으면 원두색 타일 + 첫 글자) · 제목 · 로스터리/원산지/산지 · 플레이버 도트 · 로스팅 배지
 struct BeanRow: View {
     let bean: Bean
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(alignment: .top, spacing: Theme.s12) {
-            thumbnail
-            VStack(alignment: .leading, spacing: Theme.s4) {
-                HStack(alignment: .firstTextBaseline, spacing: Theme.s8) {
-                    Text(bean.name).font(.headline).foregroundStyle(rowTitle).lineLimit(2)
-                    if bean.isBlend { Pill(text: "블렌드", fill: Color.bean.opacity(0.18)) }
-                    Spacer(minLength: 0)
-                    if !bean.roastLevel.isEmpty {
-                        RoastBar(level: bean.roastLevel).help(bean.roastLevel)   // 행에는 바만 (좁은 열에서 글자가 잘린다). 이름은 문서 헤더에
-                    }
+        // 접근성 큰 글자: 사진을 위로, 배지를 이름 아래로 — 옆에 두면 이름이 한두 자씩 세로로 깨졌다(AX5).
+        // AnyLayout은 쓰지 않는다: macOS List가 그 행의 높이를 못 재서 행이 한 줄로 눌렸다(2026-12-10 실측). 평소엔 예전 HStack 그대로
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: Theme.s8) { thumbnail; info(big: true) }
+        } else {
+            HStack(alignment: .top, spacing: Theme.s12) { thumbnail; info(big: false) }
+        }
+    }
+
+    private func info(big: Bool) -> some View {
+        VStack(alignment: .leading, spacing: Theme.s4) {
+            let name = Text(bean.name).font(.headline).foregroundStyle(rowTitle).lineLimit(big ? nil : 2)
+            let badges = Group {
+                if bean.isBlend { Pill(text: "블렌드", fill: Color.bean.opacity(0.18)) }
+                Spacer(minLength: 0)
+                if !bean.roastLevel.isEmpty {
+                    RoastBar(level: bean.roastLevel).help(bean.roastLevel)   // 행에는 바만 (좁은 열에서 글자가 잘린다). 이름은 문서 헤더에
                 }
-                let origin = [bean.roaster, bean.countryText, bean.region].filter { !$0.isEmpty }
-                if !origin.isEmpty {
-                    Text(origin.joined(separator: " · ")).font(.subheadline).foregroundStyle(rowMeta).lineLimit(1)
-                }
-                if !bean.cupNotes.isEmpty {
-                    HStack(spacing: Theme.s8) {
-                        FlavorDots(tags: bean.cupNotes)
-                        Text(bean.cupNotes.prefix(3).joined(separator: ", ")).font(.caption).foregroundStyle(rowMeta).lineLimit(1)
-                    }
+            }
+            if big {
+                name
+                HStack(spacing: Theme.s8) { badges }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.s8) { name; badges }
+            }
+            let origin = [bean.roaster, bean.countryText, bean.region].filter { !$0.isEmpty }
+            if !origin.isEmpty {
+                Text(origin.joined(separator: " · ")).font(.subheadline).foregroundStyle(rowMeta).lineLimit(1)
+            }
+            if !bean.cupNotes.isEmpty {
+                HStack(spacing: Theme.s8) {
+                    FlavorDots(tags: bean.cupNotes)
+                    Text(bean.cupNotes.prefix(3).joined(separator: ", ")).font(.caption).foregroundStyle(rowMeta).lineLimit(1)
                 }
             }
         }

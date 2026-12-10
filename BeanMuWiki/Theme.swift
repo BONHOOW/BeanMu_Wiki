@@ -24,7 +24,7 @@ extension Color {
     static let ink       = Color(light: 0x141413, dark: 0xFAF9F5)   // 본문. 순흑 금지
     static let muted     = Color(light: 0x6C6A64, dark: 0xA09D96)   // 메타·캡션
     static let brand     = Color(light: 0x2F6B45, dark: 0x6DBB84)   // 제목 강조·선택·링크 (아이콘 숲색)
-    static let cta       = Color(light: 0x3E8A5A, dark: 0x7FCB96)   // 주요 버튼 채움(흰 글자). 작은 글자 금지. (`accent`는 Asset Catalog 심볼과 충돌)
+    static let cta       = Color(light: 0x33744B, dark: 0x33744B)   // 주요 버튼 채움(흰 글자 5.6:1). 라이트·다크 같은 색 — 예전 다크 #7FCB96은 흰 글자 1.9:1. 작은 글자 금지. (`accent`는 Asset Catalog 심볼과 충돌)
     static let cherry    = Color(light: 0xD84343, dark: 0xE25A5A)   // ★ 기준 레시피, 평점. 텍스트 금지
     static let bean      = Color(light: 0x6B4423, dark: 0xA9754A)   // 로스팅 바 진한 끝, 사진 없는 원두 타일
     static let hot       = Color(light: 0xE8A55A, dark: 0xE8A55A)   // HOT 배지 (Claude accent-amber)

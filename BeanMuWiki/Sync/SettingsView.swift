@@ -45,7 +45,7 @@ struct SettingsView: View {
                 Text("원두·기록·사진을 이 계정의 Drive 앱 데이터 영역에 저장해 같은 계정으로 로그인한 기기끼리 맞춥니다. 웹 빈무위키에 초대된 계정이면 웹과도 원두·기록을 맞춥니다(사진 제외).")
             }
             Section {
-                Button("내보내기…", systemImage: "square.and.arrow.down") { export() }
+                Button("내보내기…", systemImage: "square.and.arrow.up") { export() }
                     .accessibilityIdentifier("exportBackup")
                 if let shareURL {
                     ShareLink(item: shareURL) { Label("AirDrop / 공유", systemImage: "square.and.arrow.up") }

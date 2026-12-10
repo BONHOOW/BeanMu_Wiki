@@ -53,6 +53,19 @@ final class UserJourneyTests: XCTestCase {
         XCTAssertTrue(search.waitForNonExistence(timeout: 3))
     }
 
+    /// 확인 대화상자 닫기(취소). iOS 26은 취소 버튼 없이 바깥을 눌러 닫는 모양이라 버튼이 없으면 `outside`(눌러도 아무 일 없는 자리)를 누른다
+    private func cancel(_ dialog: XCUIElement, outside: CGVector) {
+        let button = dialog.buttons.matching(NSPredicate(format: "label == '취소' OR label == 'Cancel'")).firstMatch
+        if button.exists { button.tap() } else { app.coordinate(withNormalizedOffset: outside).tap() }
+        XCTAssertTrue(dialog.waitForNonExistence(timeout: 3))
+    }
+
+    /// 왼쪽 가장자리에서 오른쪽으로 끌기(뒤로 제스처)
+    private func edgeSwipeBack() {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+    }
+
     private func value(of id: String) -> String { (app.buttons[id].value as? String) ?? "" }
 
     /// 루트 TabView의 탭 ("원두" / "레시피")
@@ -130,6 +143,26 @@ final class UserJourneyTests: XCTestCase {
         XCTAssertTrue(element(containing: "2단계").exists)
     }
 
+    /// 원두 목록 스와이프 삭제도 확인을 거친다(원두·기록 전부가 다른 기기·웹에서까지 지워짐): 취소하면 남고, 확인하면 지워진다
+    func testSwipeDeleteBeanAsksFirst() {
+        app.launchArguments.append("-seed")
+        app.launch()
+        let row = app.cells.containing(NSPredicate(format: "label CONTAINS 'BLACK 블렌드'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.swipeLeft()
+        app.buttons.matching(NSPredicate(format: "label == '삭제' OR label == 'Delete'")).firstMatch.tap()
+        let dialog = app.sheets.firstMatch
+        XCTAssertTrue(dialog.waitForExistence(timeout: 3))
+        XCTAssertTrue(row.exists)   // 묻는 동안 아직 지워지지 않았다 (대화상자 제목에도 이름이 있어 행으로 본다)
+        cancel(dialog, outside: CGVector(dx: 0.8, dy: 0.18))   // 큰 제목 '원두' 오른쪽 빈자리
+        XCTAssertTrue(row.exists)
+        row.swipeLeft()
+        app.buttons.matching(NSPredicate(format: "label == '삭제' OR label == 'Delete'")).firstMatch.tap()
+        XCTAssertTrue(dialog.waitForExistence(timeout: 3))
+        dialog.buttons["삭제"].tap()
+        XCTAssertTrue(row.waitForNonExistence(timeout: 3))
+    }
+
     /// 목록에 없는 품종을 검색 → "직접 추가" 행으로 입력값 그대로 선택
     func testCustomVarietyEntry() {
         app.launch()
@@ -168,13 +201,16 @@ final class UserJourneyTests: XCTestCase {
         XCTAssertTrue(element(containing: "ICED").exists)   // 두 번째 brew(iced:true) → ★ ICED 기준 레시피 행
     }
 
-    /// 시드 데이터의 기준 레시피(4단계)를 템플릿으로 새 기록 → 첫 단계 스와이프 삭제 → 다음 단계가 0번으로 올라온다
+    /// 시드 데이터의 HOT 기준 레시피(4단계)를 템플릿으로 새 기록 → 첫 단계 스와이프 삭제 → 다음 단계가 0번으로 올라온다
     func testDeletePourStep() {
         app.launchArguments.append("-seed")
         app.launch()
         let row = element(containing: "에티오피아 예가체프 G1")
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.tap()
+        let hot = app.buttons["servingHOT"]   // 기록 추가는 지금 보이는 서빙 탭의 ★로 채운다 — 문서는 ICED(3단계)로 열린다
+        XCTAssertTrue(hot.waitForExistence(timeout: 3))
+        hot.tap()
         let addBrew = app.buttons["기록 추가"]
         scrollTo(addBrew)   // 원산지 행이 많은 원두는 "추출 카드 열기" 아래의 이 행이 화면 밖일 수 있다
         addBrew.tap()
@@ -194,7 +230,7 @@ final class UserJourneyTests: XCTestCase {
     }
 
     /// 레시피 탭 → 추출 카드 → 타이머 시작(경과 표시가 움직임)/일시정지(멈춤)/계속 → 추출 끝 → 실측 시간이 채워진 새 기록 저장
-    /// → 원두 상세에 평점 없는(☆☆☆☆☆) 기록이 추가된다
+    /// → 원두 상세에 평점 없는('평점 없음') 기록이 추가된다
     func testRecipeTabAndTimer() {
         app.launchArguments.append("-seed")
         app.launch()
@@ -218,6 +254,31 @@ final class UserJourneyTests: XCTestCase {
 
         app.buttons["resumeTimer"].tap()
 
+        // 재는 중 뒤로: 시스템 뒤로 대신 '나가기' → 기록하기 / 기록하지 않고 나가기 (바깥을 눌러 취소하면 그대로)
+        let leave = app.buttons["leaveBrew"]
+        XCTAssertTrue(leave.waitForExistence(timeout: 3))
+        leave.tap()
+        let leaveDialog = app.sheets.firstMatch
+        XCTAssertTrue(leaveDialog.waitForExistence(timeout: 3))
+        XCTAssertTrue(leaveDialog.buttons["기록하지 않고 나가기"].exists && leaveDialog.buttons["기록하기"].exists)
+        cancel(leaveDialog, outside: CGVector(dx: 0.5, dy: 0.72))   // 단계표 자리(눌러도 아무 일 없음)
+        XCTAssertTrue(app.buttons["pauseTimer"].waitForExistence(timeout: 3))
+        edgeSwipeBack()   // 가장자리 스와이프로도 나가지지 않는다 (예전엔 측정이 말없이 사라짐)
+        sleep(1)
+        XCTAssertTrue(app.buttons["pauseTimer"].exists)
+
+        // 기록하지 않고 나가기 → 레시피 목록으로(분할 보기 상세에서도 닫힌다). 카드에 남아 0:00이 된 게 아니어야 한다
+        leave.tap()
+        XCTAssertTrue(leaveDialog.waitForExistence(timeout: 3))
+        leaveDialog.buttons["기록하지 않고 나가기"].tap()
+        XCTAssertTrue(elapsed.waitForNonExistence(timeout: 3))
+        sleep(1)
+        XCTAssertFalse(app.buttons["startTimer"].exists)
+        XCTAssertTrue(card.waitForExistence(timeout: 3))
+        card.tap()
+        XCTAssertTrue(app.buttons["startTimer"].waitForExistence(timeout: 3))
+        app.buttons["startTimer"].tap()
+
         // 초기화: 저장 없이 0:00으로 돌아가 '타이머 시작'이 다시 보인다 (확인 다이얼로그 거침)
         app.buttons["resetTimer"].tap()
         let dialog = app.sheets.firstMatch   // confirmationDialog는 Sheet로 노출된다
@@ -227,7 +288,9 @@ final class UserJourneyTests: XCTestCase {
 
         app.buttons["startTimer"].tap()
         sleep(1)
-        app.buttons["finishBrew"].tap()   // '기록하기' → 새 기록 폼
+        leave.tap()   // 나가기 대화상자의 '기록하기' → 새 기록 폼 (아래 '기록하기' 버튼과 같은 길)
+        XCTAssertTrue(leaveDialog.waitForExistence(timeout: 3))
+        leaveDialog.buttons["기록하기"].tap()
         XCTAssertTrue(element(containing: "새 기록").waitForExistence(timeout: 3))
         // 추출 시간 필드(식별자 없음): 단계 시각 필드를 뺀 m:ss 값 필드
         let measured = app.textFields.matching(NSPredicate(format: "NOT identifier BEGINSWITH 'stepTime' AND value MATCHES '^[0-9]+:[0-9]{2}$'")).firstMatch
@@ -235,15 +298,16 @@ final class UserJourneyTests: XCTestCase {
         XCTAssertNotEqual(measured.value as? String, "0:00")
         app.buttons["저장"].tap()
         XCTAssertTrue(app.buttons["저장"].waitForNonExistence(timeout: 3))   // 시트 닫힘 → 카드로 복귀
+        XCTAssertTrue(app.buttons["startTimer"].waitForExistence(timeout: 3))   // 기록했으니 타이머는 처음으로 → 뒤로가 다시 보인다
 
-        app.navigationBars.buttons.firstMatch.tap()   // 뒤로 (카드에선 탭 바가 숨겨진다)
+        edgeSwipeBack()   // 재고 있지 않으면 가장자리 스와이프로 뒤로 간다 (위 '막힘' 검사의 대조). 카드에선 탭 바가 숨겨진다
         let beans = tab("원두")
         XCTAssertTrue(beans.waitForExistence(timeout: 3))
         beans.tap()
         let row = element(containing: "에티오피아 예가체프 G1")
         XCTAssertTrue(row.waitForExistence(timeout: 3))
         row.tap()
-        scrollTo(element(containing: "☆☆☆☆☆"))   // 평점 0으로 저장된 새 기록
+        scrollTo(element(containing: "평점 없음"))   // 평점 0으로 저장된 새 기록
     }
 
     /// 상세 화면 상단 "추출 카드 열기" 행 → 추출 카드
@@ -259,6 +323,7 @@ final class UserJourneyTests: XCTestCase {
         let row = element(containing: "에티오피아 예가체프 G1")
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.tap()
+        XCTAssertTrue(element(containing: "테스트 팀원의 원두 · 보기 전용").waitForExistence(timeout: 3))
         let open = app.descendants(matching: .any).matching(identifier: "openBrewCardIced").firstMatch
         scrollTo(open)
         XCTAssertFalse(app.buttons["편집"].exists)
@@ -271,6 +336,14 @@ final class UserJourneyTests: XCTestCase {
         start.tap()
         XCTAssertTrue(app.buttons["pauseTimer"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["finishBrew"].exists)
+        // 재는 중 나가기: 기록할 수 없으니 '기록하지 않고 나가기'만 → 원두 문서로 (스택에 밀어 넣은 경로)
+        app.buttons["leaveBrew"].tap()
+        let dialog = app.sheets.firstMatch
+        XCTAssertTrue(dialog.waitForExistence(timeout: 3))
+        XCTAssertFalse(dialog.buttons["기록하기"].exists)
+        dialog.buttons["기록하지 않고 나가기"].tap()
+        XCTAssertTrue(open.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["startTimer"].exists)
     }
 
     func testOpenBrewCardFromDetail() {
@@ -309,7 +382,7 @@ final class UserJourneyTests: XCTestCase {
         XCTAssertTrue(element(containing: "최종 1:15").exists)
     }
 
-    /// 추출 카드 컵 피커: 591 텀블러 + 얼음 가득 → 음료·원두가 비율대로 늘고 5:5 안내, 얼음 없이 채우면 30g 상한 경고, 타이머가 돌면 잠긴다
+    /// 추출 카드 컵 피커: 591ml 텀블러 + 얼음 가득 → 음료·원두가 비율대로 늘고 5:5 안내, 얼음 없이 채우면 30g 상한 경고, 타이머가 돌면 접힌다
     func testCupPickerScalesRecipe() {
         app.launchArguments.append("-seed")
         app.launch()
@@ -320,9 +393,11 @@ final class UserJourneyTests: XCTestCase {
         XCTAssertTrue(app.buttons["startTimer"].waitForExistence(timeout: 3))
         XCTAssertTrue(element(containing: "얼음 120g").exists)          // 레시피 그대로
 
-        app.segmentedControls.buttons["591"].tap()
+        app.segmentedControls.buttons["591ml"].tap()
         XCTAssertTrue(element(containing: "591ml → 음료").waitForExistence(timeout: 3))
-        XCTAssertTrue(element(containing: "얼음 5:5").exists)             // 가득(기본) 안내
+        XCTAssertFalse(element(containing: "얼음 5:5").exists)            // 기본은 보통 — 경고 없음
+        app.segmentedControls.buttons["가득"].tap()
+        XCTAssertTrue(element(containing: "얼음 5:5").waitForExistence(timeout: 3))   // 가득 안내
         XCTAssertTrue(element(containing: "얼음 142g").exists)            // 120 × (591×0.6 ÷ 300) = 142 — 비율 유지
         XCTAssertFalse(element(containing: "얼음 120g").exists)
 
@@ -330,11 +405,11 @@ final class UserJourneyTests: XCTestCase {
         XCTAssertTrue(element(containing: "두 번 나눠").waitForExistence(timeout: 3))   // 591g 음료 → 원두 39.5g > 30g
 
         app.buttons["startTimer"].tap()
-        XCTAssertFalse(app.segmentedControls.buttons["355"].isEnabled)   // 추출 중엔 컵 변경 잠금
+        XCTAssertTrue(app.segmentedControls.buttons["355ml"].waitForNonExistence(timeout: 3))   // 추출 중엔 컵·농도가 요약 한 줄로 접힌다
     }
 
-    /// 상세의 "★ ICED 기준 레시피" 행 → 추출 카드(얼음 표시) → 뒤로 → 기록 추가: HOT ★로 채워진 폼에서 ICED로 바꾸면
-    /// ICED ★로 다시 채워지고(원두 20g·얼음 120g) 최종 비율 1:15 → 저장 → 상세에 ICED 기록이 늘어난다
+    /// 상세의 "★ ICED 기준 레시피" 행 → 추출 카드(얼음 표시) → 뒤로 → 기록 추가: 보고 있던 ICED 탭의 ★로 채워지고(원두 20g)
+    /// HOT으로 바꾸면 HOT ★(15g), 다시 ICED면 ICED ★(원두 20g·얼음 120g) · 최종 비율 1:15 → 저장 → 상세에 ICED 기록이 늘어난다
     func testIcedRecordFromDetail() {
         app.launchArguments.append("-seed")
         app.launch()
@@ -353,7 +428,9 @@ final class UserJourneyTests: XCTestCase {
         addBrew.tap()
         let dose = app.textFields["doseField"]
         XCTAssertTrue(dose.waitForExistence(timeout: 3))
-        XCTAssertEqual(dose.value as? String, "15")   // HOT ★ 프리필
+        XCTAssertEqual(dose.value as? String, "20")   // 보고 있던 ICED 탭의 ★로 채움
+        segment("HOT").tap()
+        XCTAssertTrue((dose.value as? String ?? "").contains("15"))   // HOT ★로 다시 채움
 
         segment("ICED").tap()
         let ice = app.textFields["iceField"]
@@ -366,7 +443,7 @@ final class UserJourneyTests: XCTestCase {
         app.buttons["저장"].tap()
         XCTAssertTrue(app.buttons["저장"].waitForNonExistence(timeout: 3))
 
-        // 행은 라벨이 합쳐진 버튼 하나("V60, ICED, ★★★★☆, …"; 셀에는 라벨이 없다). 맨 아래 기록까지 스크롤하면 추출 기록 섹션이 다 보인다
+        // 행은 라벨이 합쳐진 버튼 하나("V60, ICED, 평점 4점, …"; 셀에는 라벨이 없다). 맨 아래 기록까지 스크롤하면 추출 기록 섹션이 다 보인다
         scrollTo(element(containing: "에어로프레스"))
         // ★ ICED 기준 레시피 행 + 시드 ICED 기록 + 새 ICED 기록 → 최소 2개
         XCTAssertGreaterThanOrEqual(app.buttons.matching(NSPredicate(format: "label CONTAINS 'ICED'")).count, 2)
