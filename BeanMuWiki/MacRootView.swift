@@ -124,7 +124,7 @@ struct MacRootView: View {
             }
             // 팀원 원두(웹 회원, 보기 전용)
             Section("팀원") {
-                if TeamStore.auth(engine) == nil {
+                if !TeamStore.ready(engine) {
                     caption("설정에서 Google 로그인하면 보여요")
                 } else if let error = team.error, team.members == nil {
                     caption(error)
@@ -231,10 +231,10 @@ struct MacRootView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.canvas)   // 빈 상세도 크림 캔버스
                 }
             } else if let bean, !bean.isDeleted {
-                // 팀원 원두는 그 팀원 메모리 저장소의 컨텍스트로, 보기 전용
+                // 팀원 원두는 그 팀원 메모리 저장소의 컨텍스트로, 보기 전용(내 저장소 원두가 아니면 — 새로고침 중 팀원 목록이 비어도)
                 NavigationStack { BeanDetailView(bean: bean) }.id(bean)
                     .modelContext(bean.modelContext ?? context)
-                    .environment(\.readOnly, member != nil)
+                    .environment(\.readOnly, bean.modelContext !== context)
             } else {
                 ContentUnavailableView("원두를 선택하세요", systemImage: "cup.and.saucer")
                     .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.canvas)   // 빈 상세도 크림 캔버스

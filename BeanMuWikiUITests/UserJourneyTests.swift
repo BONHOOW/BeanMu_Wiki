@@ -247,6 +247,32 @@ final class UserJourneyTests: XCTestCase {
     }
 
     /// 상세 화면 상단 "추출 카드 열기" 행 → 추출 카드
+    /// 팀원 원두(보기 전용, -seedTeam): 팀원 → 원두 → 문서에 편집·기록 추가·AI 맛 보정이 없고, 타이머는 되지만 '기록하기'가 없다
+    func testTeammateBeansReadOnly() {
+        app.launchArguments.append("-seedTeam")
+        app.launch()
+        tab("팀원").tap()
+        let member = element(containing: "테스트 팀원")
+        XCTAssertTrue(member.waitForExistence(timeout: 5))
+        member.tap()
+        XCTAssertTrue(element(containing: "형식이 달라").waitForExistence(timeout: 5))   // 못 읽은 문서 안내
+        let row = element(containing: "에티오피아 예가체프 G1")
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        let open = app.descendants(matching: .any).matching(identifier: "openBrewCardIced").firstMatch
+        scrollTo(open)
+        XCTAssertFalse(app.buttons["편집"].exists)
+        XCTAssertFalse(app.buttons["calibrate"].exists)
+        XCTAssertFalse(element(containing: "기록 추가").exists)
+        XCTAssertTrue(element(containing: "에어로프레스").exists)   // 추출 기록은 보인다
+        open.tap()
+        let start = app.buttons["startTimer"]
+        XCTAssertTrue(start.waitForExistence(timeout: 3))
+        start.tap()
+        XCTAssertTrue(app.buttons["pauseTimer"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["finishBrew"].exists)
+    }
+
     func testOpenBrewCardFromDetail() {
         app.launchArguments.append("-seed")
         app.launch()
@@ -258,6 +284,7 @@ final class UserJourneyTests: XCTestCase {
         hot.tap()
         let open = app.descendants(matching: .any).matching(identifier: "openBrewCard").firstMatch
         scrollTo(open)
+        XCTAssertTrue(app.buttons["편집"].exists && app.buttons["calibrate"].exists)   // 내 원두엔 있음(testTeammateBeansReadOnly의 대조)
         open.tap()
         XCTAssertTrue(app.buttons["startTimer"].waitForExistence(timeout: 3))
     }

@@ -289,6 +289,11 @@ extension ModelContext {
     /// `-seed` 런치 인자로 실행하면 시뮬레이터·Mac 검증용 샘플 데이터를 넣고 그 원두를 돌려준다.
     @discardableResult func seedIfNeeded(beansEmpty: Bool) -> Bean? {
         guard CommandLine.arguments.contains("-seed"), beansEmpty else { return nil }
+        return seedSample()
+    }
+
+    /// 샘플 원두 2개(예가체프 G1: HOT·ICED ★·옛 기록 / BLACK 블렌드). `-seedTeam` 팀원 원두에도 쓴다
+    @discardableResult func seedSample() -> Bean {
         let bean = Bean(name: "에티오피아 예가체프 G1")
         bean.roaster = "프릳츠"
         bean.country = "에티오피아"

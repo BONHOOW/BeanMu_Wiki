@@ -13,30 +13,56 @@ import SwiftData
     // ponytail: 새로고침마다 저장소를 새로 만들고 옛것도 붙잡아 둔다 — 화면에 남은 옛 원두가 해제된 저장소를 읽으면 앱이 죽음(SyncTests makeContainer 주석). 원두 수십 개라 앱이 켜진 동안 둬도 작다
     private var keep: [(ModelContainer, ModelContext)] = []
 
+    /// `-seedTeam`(DEBUG): 로그인 없이 '테스트 팀원' 한 명과 -seed 샘플 원두 — 채워진 팀원 화면 검증용(UserJourneyTests)
+    #if DEBUG
+    static let seeded = CommandLine.arguments.contains("-seedTeam")
+    #else
+    static let seeded = false
+    #endif
+
     /// 동기화와 같은 조건(UI 테스트 -inMemory면 네트워크 안 씀)
     static func auth(_ engine: SyncEngine?) -> GoogleAuth? {
         guard let engine, engine.enabled, GoogleConfig.isConfigured, engine.auth.isSignedIn else { return nil }
         return engine.auth
     }
+    static func ready(_ engine: SyncEngine?) -> Bool { seeded || auth(engine) != nil }
 
     func loadMembers(_ engine: SyncEngine?) async {
-        guard let auth = Self.auth(engine) else { return }
-        do { members = try await FirestoreSync.members(auth: auth); error = nil } catch { self.error = Self.message(error) }
+        if Self.seeded { members = [.init(id: "seed", name: "테스트 팀원", beanCount: 2)]; return }
+        guard let auth = Self.auth(engine) else { members = nil; beans = [:]; return }   // 로그아웃·계정 변경: 지난 팀원 원두를 치움
+        do { members = try await FirestoreSync.members(auth: auth); error = nil }
+        catch let e where !Self.cancelled(e) { error = Self.message(e) }
+        catch {}
     }
 
     /// 처음 열 때만 받는다. force = 새로고침
     func load(_ member: FirestoreSync.Member, _ engine: SyncEngine?, force: Bool = false) async {
         error = nil
-        guard let auth = Self.auth(engine), force || beans[member.id] == nil else { return }
+        guard force || beans[member.id] == nil else { return }
         do {
-            let got = try await FirestoreSync.beans(of: member.id, auth: auth)
             let container = try ModelContainer(for: Bean.self, Tombstone.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
             let context = ModelContext(container)
             context.autosaveEnabled = false
+            if Self.seeded {
+                #if DEBUG
+                context.seedSample(); skipped[member.id] = 1
+                #endif
+            } else {
+                guard let auth = Self.auth(engine) else { return }
+                let got = try await FirestoreSync.beans(of: member.id, auth: auth)
+                Self.insert(got.beans, into: context); skipped[member.id] = got.skipped
+            }
             keep.append((container, context))
-            beans[member.id] = Self.insert(got.beans, into: context)
-            skipped[member.id] = got.skipped
-        } catch { self.error = Self.message(error) }
+            beans[member.id] = try context.fetch(FetchDescriptor<Bean>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)]))
+            error = nil
+        }
+        // 팀원을 바꿔 누르면 앞 요청은 취소된다 — 그걸 오류로 띄우면 다음 팀원 목록이 '불러오지 못했어요'에 가려짐
+        catch let e where !Self.cancelled(e) { error = Self.message(e) }
+        catch {}
+    }
+
+    private static func cancelled(_ error: Error) -> Bool {
+        Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled
     }
 
     /// 새로고침(회원 목록·그 팀원 원두). 보던 원두는 새 저장소의 같은 원두로 돌려준다
@@ -48,7 +74,7 @@ import SwiftData
     }
 
     /// Snapshot.merge의 새 원두 경로와 같지만 save하지 않는다
-    static func insert(_ dtos: [Snapshot.BeanDTO], into context: ModelContext) -> [Bean] {
+    @discardableResult static func insert(_ dtos: [Snapshot.BeanDTO], into context: ModelContext) -> [Bean] {
         dtos.map { dto in
             let bean = Bean(); bean.uuid = dto.uuid; bean.createdAt = dto.createdAt; bean.updatedAt = dto.updatedAt
             dto.apply(to: bean); context.insert(bean)
@@ -88,7 +114,7 @@ struct TeamStatus: View {
     @Environment(\.syncEngine) private var engine
 
     var body: some View {
-        if TeamStore.auth(engine) == nil {
+        if !TeamStore.ready(engine) {
             ContentUnavailableView("Google 로그인이 필요해요", systemImage: "person.2",
                                    description: Text("설정에서 웹 빈무위키와 같은 Google 계정으로 로그인하면 팀원 원두를 볼 수 있어요."))
         } else if let error = team.error {
