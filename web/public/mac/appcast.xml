@@ -3,13 +3,13 @@
   <channel>
     <title>BeanMuWiki</title>
     <item>
-      <title>버전 0.9.8</title>
-      <pubDate>Thu, 03 Dec 2026 10:40:44 +0000</pubDate>
-      <sparkle:version>23</sparkle:version>
-      <sparkle:shortVersionString>0.9.8</sparkle:shortVersionString>
+      <title>버전 0.9.9</title>
+      <pubDate>Thu, 10 Dec 2026 05:26:32 +0000</pubDate>
+      <sparkle:version>24</sparkle:version>
+      <sparkle:shortVersionString>0.9.9</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0.0</sparkle:minimumSystemVersion>
-      <description><![CDATA[<p>아주 큰 글자에서도 레시피 카드가 깨지지 않고, 다크 모드에서 배전도·컵노트 색이 잘 보입니다. AI 맛 보정이 내 그라인더만 고칩니다. 보안을 다듬었습니다.</p>]]></description>
-      <enclosure url="https://github.com/BONHOOW/BeanMu_Wiki/releases/download/v0.9.8/BeanMuWiki-0.9.8.dmg" sparkle:edSignature="aS7CP5u7knX1AU3SWt8RbabDxcn3pv+qmcj1DV0HE64EvUOQ6UG+vYSpmJPwZ/VSOVwMqab0NCMu5Gi4fFXEBA==" length="4468961" type="application/octet-stream"/>
+      <description><![CDATA[<p>팀원 원두 보기 — 사이드바 '팀원'에서 웹 팀원들의 원두와 레시피를 보고 타이머로 추출할 수 있어요(보기 전용)</p>]]></description>
+      <enclosure url="https://github.com/BONHOOW/BeanMu_Wiki/releases/download/v0.9.9/BeanMuWiki-0.9.9.dmg" sparkle:edSignature="PqAM8+YU3m8zOyU4bDb41tr5y4mab8uSqYY0rzSBGlu9sVzAxJpbIR3V9JM1lMNUdjmL+GokHGIPriO8yIg1BA==" length="4616659" type="application/octet-stream"/>
     </item>
   </channel>
 </rss>
