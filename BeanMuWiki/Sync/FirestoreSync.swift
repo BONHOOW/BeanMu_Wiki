@@ -82,6 +82,26 @@ enum FirestoreSync {
         }
     }
 
+    // MARK: 팀원 원두 (읽기 전용, TeamStore) — 2026-12-10
+
+    struct Member: Identifiable, Hashable { let id: String; let name: String; let beanCount: Int }
+
+    /// 웹 회원 목록에서 나를 뺀 팀원, 이름 순 (웹 홈과 같음). 이메일·사진은 쓰지 않는다
+    static func members(auth: GoogleAuth) async throws -> [Member] {
+        let (token, uid) = try await AIRecipe.firebaseUser(auth)
+        return try await list("members", token).filter { $0.id != uid }
+            .map { Member(id: $0.id, name: $0.fields["name"] as? String ?? "이름 없음", beanCount: $0.fields["beanCount"] as? Int ?? 0) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// 팀원 원두 문서 → BeanDTO. skipped = 모양이 달라 못 읽은 문서 수(숨기지 않고 화면에 알린다)
+    static func beans(of uid: String, auth: GoogleAuth) async throws -> (beans: [Snapshot.BeanDTO], skipped: Int) {
+        let (token, _) = try await AIRecipe.firebaseUser(auth)
+        let docs = try await list("members/\(uid)/beans", token)
+        let beans = docs.compactMap { try? beanDTO($0.fields) }
+        return (beans, docs.count - beans.count)
+    }
+
     // MARK: 문서 모양 (웹 Bean ↔ Snapshot.BeanDTO)
 
     /// 웹 문서 → BeanDTO. Snapshot JSON 모양으로 바꿔 Snapshot.decode를 그대로 쓴다

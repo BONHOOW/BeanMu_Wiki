@@ -73,6 +73,7 @@ struct BeanListColumn: View {
     @Binding var selection: Bean?
     var search = ""
     @Environment(\.modelContext) private var context
+    @Environment(\.readOnly) private var readOnly   // 팀원 원두: 삭제 없음
     @State private var pendingDelete: Bean?
     @AppStorage("beanSort") private var sort = BeanSort.recent
 
@@ -94,12 +95,12 @@ struct BeanListColumn: View {
                 Section(section.title) {
                     ForEach(section.beans) { bean in
                         NavigationLink(value: bean) { BeanRow(bean: bean) }
-                            .contextMenu { Button("삭제", role: .destructive) { pendingDelete = bean } }
+                            .contextMenu { if !readOnly { Button("삭제", role: .destructive) { pendingDelete = bean } } }
                             .cardRow()
                     }
-                    .onDelete { offsets in
+                    .onDelete(perform: readOnly ? nil : { offsets in
                         for i in offsets { delete(section.beans[i]) }
-                    }
+                    })
                 }
             }
         }
@@ -107,7 +108,7 @@ struct BeanListColumn: View {
         .overlay {
             if !search.isEmpty, filtered.isEmpty { ContentUnavailableView.search(text: search) }
         }
-        .deleteCommand { if let selection { pendingDelete = selection } }
+        .deleteCommand { if !readOnly, let selection { pendingDelete = selection } }
         .confirmationDialog("'\(pendingDelete?.name ?? "")' 원두를 삭제할까요?",
                             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
                             titleVisibility: .visible, presenting: pendingDelete) { bean in

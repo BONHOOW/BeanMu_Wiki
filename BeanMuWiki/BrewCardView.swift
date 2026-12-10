@@ -33,6 +33,7 @@ struct BeanRecipeCard: View {
     @State private var picked: Brew?
     @State private var notesExpanded = false
     @State private var calibrating: Brew?   // AI 맛 보정 시트 (지금 고른 드리퍼의 레시피)
+    @Environment(\.readOnly) private var readOnly   // 팀원 원두: 보정 없음
 
     var body: some View {
         let siblings = first.bean?.dripperSiblings(of: first) ?? [first]
@@ -86,11 +87,13 @@ struct BeanRecipeCard: View {
             }
             .buttonStyle(.borderedProminent).tint(.cta).controlSize(.large)
             .accessibilityIdentifier(brew.isIced ? "openBrewCardIced" : "openBrewCard")
-            Button { calibrating = brew } label: {
-                Label("AI 맛 보정", systemImage: "sparkles").frame(maxWidth: .infinity)
+            if !readOnly {
+                Button { calibrating = brew } label: {
+                    Label("AI 맛 보정", systemImage: "sparkles").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered).controlSize(.large)
+                .accessibilityIdentifier("calibrate")
             }
-            .buttonStyle(.bordered).controlSize(.large)
-            .accessibilityIdentifier("calibrate")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardStyle()
@@ -134,6 +137,7 @@ struct BrewCardView: View {
     @State private var notesExpanded = false
     @State private var finishing = false
     @State private var confirmingReset = false
+    @Environment(\.readOnly) private var readOnly   // 팀원 원두: 타이머만, 기록하기 없음
 
     @State private var cupML: Int?            // nil = 레시피 그대로
     @State private var iceFill = IceFill.full
@@ -189,7 +193,7 @@ struct BrewCardView: View {
                         } message: {
                             Text("지금까지 측정한 시간은 저장되지 않습니다. 기록을 남기려면 '기록하기'를 누르세요.")
                         }
-                    wide("기록하기", id: "finishBrew") { finish() }.buttonStyle(.glass)
+                    if !readOnly { wide("기록하기", id: "finishBrew") { finish() }.buttonStyle(.glass) }
                 }
             }
             .controlSize(.large)

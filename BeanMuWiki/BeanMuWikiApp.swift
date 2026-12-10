@@ -46,6 +46,7 @@ struct BeanMuWikiApp: App {
             TabView(selection: $tab) {
                 Tab("원두", systemImage: "cup.and.saucer", value: "beans") { BeanListView() }
                 Tab("레시피", systemImage: "timer", value: "recipes") { RecipesView() }
+                Tab("팀원", systemImage: "person.2", value: "team") { TeamView() }
             }
             .rootStyle()
             .aiRecipeHost()

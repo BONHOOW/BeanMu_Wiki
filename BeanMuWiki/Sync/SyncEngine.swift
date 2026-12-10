@@ -18,7 +18,7 @@ import UIKit
     private var remoteModifiedTime: String? { didSet { UserDefaults.standard.set(remoteModifiedTime, forKey: "sync.remoteModifiedTime") } }
     let auth = GoogleAuth()
     private let context: ModelContext
-    private let enabled: Bool
+    let enabled: Bool   // false면 팀원 보기(TeamStore)도 네트워크를 쓰지 않는다
     private let drive: DriveClient
     private var isSyncing = false
     private var observers: [any NSObjectProtocol] = []

@@ -5,10 +5,12 @@ import AppKit
 
 /// Mac 루트: 사이드바(색인) · 목록 · 문서 3열. 사이드바가 필터, 가운데가 결과, 오른쪽이 선택한 원두 문서/추출 카드.
 struct MacRootView: View {
-    enum SidebarItem: Hashable { case beans, recipes(Bool?), kind(Bool), roaster(String), country(String), roast(String) }
+    enum SidebarItem: Hashable { case beans, recipes(Bool?), kind(Bool), roaster(String), country(String), roast(String), member(String) }
 
     @Environment(\.modelContext) private var context
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.syncEngine) private var engine
+    @State private var team = TeamStore()   // 팀원 원두(보기 전용)
     @Query(sort: \Bean.createdAt, order: .reverse) private var beans: [Bean]
     @State private var item: SidebarItem? = .beans
     @State private var bean: Bean?
@@ -20,12 +22,14 @@ struct MacRootView: View {
 
     private var current: SidebarItem { item ?? .beans }
     private var isRecipes: Bool { if case .recipes = current { true } else { false } }
+    private var member: FirestoreSync.Member? { if case .member(let id) = current { team.members?.first { $0.id == id } } else { nil } }
     private var filteredBeans: [Bean] {
         switch current {
         case .kind(let blend): beans.filter { $0.isBlend == blend }
         case .roaster(let name): beans.filter { $0.roaster == name }
         case .country(let name): beans.filter { $0.countryParts.contains(name) }   // 블렌드는 구성 산지마다 포함
         case .roast(let name): beans.filter { $0.roastLevel == name }
+        case .member(let id): team.beans[id] ?? []
         default: beans
         }
     }
@@ -38,6 +42,7 @@ struct MacRootView: View {
         case .roaster(let name): name
         case .country(let name): flagged(name)
         case .roast(let name): name
+        case .member: member?.name ?? "팀원"
         }
     }
     /// 이름별 원두 수, 많은 순 → 이름 순
@@ -74,6 +79,7 @@ struct MacRootView: View {
             // 필터를 바꿨을 때 선택된 원두가 결과에 없으면 문서를 비운다
             if let bean, !filteredBeans.contains(bean) { self.bean = nil }
         }
+        .task(id: engine?.auth.isSignedIn) { await team.loadMembers(engine) }
         .task {
             context.migrateLegacyIced(); context.fillIceGramsFromNotes(); Snapshot.repairIdentity(in: context)
             #if DEBUG
@@ -116,6 +122,19 @@ struct MacRootView: View {
                     ForEach(levels, id: \.name) { l in child(Text(l.name).badge(l.count)).tag(SidebarItem.roast(l.name)) }
                 }
             }
+            // 팀원 원두(웹 회원, 보기 전용)
+            Section("팀원") {
+                if TeamStore.auth(engine) == nil {
+                    caption("설정에서 Google 로그인하면 보여요")
+                } else if let error = team.error, team.members == nil {
+                    caption(error)
+                } else if let members = team.members {
+                    if members.isEmpty { caption("아직 다른 팀원이 없어요") }
+                    ForEach(members) { MemberRow(member: $0).tag(SidebarItem.member($0.id)) }
+                } else {
+                    caption("불러오는 중…")
+                }
+            }
         }
         .listStyle(.sidebar)
         .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 280)
@@ -146,7 +165,24 @@ struct MacRootView: View {
     }
 
     @ViewBuilder private var content: some View {
-        if case .recipes(let iced) = current {
+        if let member {
+            BeanListColumn(beans: filteredBeans, selection: $bean, search: search)
+                .searchable(text: $search, prompt: "원두, 로스터리, 원산지, 가공, 컵노트")
+                .navigationTitle(title)
+                .navigationSubtitle("\(filteredBeans.count)개 원두 · 보기 전용")
+                .safeAreaInset(edge: .top) { TeamSkippedNote(count: team.skipped[member.id] ?? 0) }
+                .overlay { TeamStatus(team: team, member: member) }
+                .toolbar {
+                    ToolbarItemGroup(placement: .primaryAction) {
+                        SortMenu()
+                        Button("새로고침", systemImage: "arrow.clockwise") { Task { bean = await team.reload(member, engine, showing: bean) } }
+                            .help("팀원 원두 다시 받기")
+                    }
+                }
+                .environment(\.readOnly, true)
+                .task(id: member.id) { await team.load(member, engine) }
+                .navigationSplitViewColumnWidth(min: 300, ideal: 360, max: 480)
+        } else if case .recipes(let iced) = current {
             RecipeListColumn(beans: beans, filter: iced, selection: $brew)
                 .navigationTitle(title)
                 .navigationSubtitle("\(recipeCount(iced))개 레시피")
@@ -195,7 +231,10 @@ struct MacRootView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.canvas)   // 빈 상세도 크림 캔버스
                 }
             } else if let bean, !bean.isDeleted {
+                // 팀원 원두는 그 팀원 메모리 저장소의 컨텍스트로, 보기 전용
                 NavigationStack { BeanDetailView(bean: bean) }.id(bean)
+                    .modelContext(bean.modelContext ?? context)
+                    .environment(\.readOnly, member != nil)
             } else {
                 ContentUnavailableView("원두를 선택하세요", systemImage: "cup.and.saucer")
                     .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.canvas)   // 빈 상세도 크림 캔버스

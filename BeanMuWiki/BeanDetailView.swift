@@ -5,6 +5,7 @@ import SwiftData
 struct BeanDetailView: View {
     let bean: Bean
     @Environment(\.modelContext) private var context
+    @Environment(\.readOnly) private var readOnly   // 팀원 원두(TeamView)
     @State private var editing = false
     @State private var addingBrew = false
     @State private var editingBrew: Brew?
@@ -68,7 +69,7 @@ struct BeanDetailView: View {
         .navigationTitle(bean.name)
         .toolbarTitleDisplayMode(.inline)   // 본문에 큰 제목이 있으므로 바에는 작게
         .toolbar {
-            Button("편집") { editing = true }
+            if !readOnly { Button("편집") { editing = true } }
         }
         .sheet(isPresented: $editing) { BeanFormView(bean: bean) }
         .sheet(isPresented: $addingBrew) { BrewFormView(bean: bean) }
@@ -210,13 +211,15 @@ struct BeanDetailView: View {
 
     private var brewsCard: some View {
         card("추출 기록 \(brews.count)") {
-            Button("기록 추가", systemImage: "plus") { addingBrew = true }
-                .controlSize(.small)
-                #if os(macOS)
-                .buttonStyle(.bordered)
-                #else
-                .buttonStyle(.borderedProminent).tint(.cta)
-                #endif
+            if !readOnly {
+                Button("기록 추가", systemImage: "plus") { addingBrew = true }
+                    .controlSize(.small)
+                    #if os(macOS)
+                    .buttonStyle(.bordered)
+                    #else
+                    .buttonStyle(.borderedProminent).tint(.cta)
+                    #endif
+            }
         } content: {
             VStack(alignment: .leading, spacing: 0) {
                 // 기준 레시피는 위 레시피 카드에서 보고, 여기는 마셔 본 기록 전체
@@ -248,19 +251,21 @@ struct BeanDetailView: View {
         }
         .tableStyle(.inset)
         .contextMenu(forSelectionType: Brew.ID.self) { ids in
-            Button("편집") { editingBrew = brews.first { ids.contains($0.id) } }
-            Button("삭제", role: .destructive) { for brew in brews where ids.contains(brew.id) { deleteBrew(brew) } }
+            if !readOnly {
+                Button("편집") { editingBrew = brews.first { ids.contains($0.id) } }
+                Button("삭제", role: .destructive) { for brew in brews where ids.contains(brew.id) { deleteBrew(brew) } }
+            }
         } primaryAction: { ids in
-            editingBrew = brews.first { ids.contains($0.id) }   // 더블클릭
+            if !readOnly { editingBrew = brews.first { ids.contains($0.id) } }   // 더블클릭
         }
         .frame(height: max(160, CGFloat(brews.count) * 30 + 44))
     }
     #else
     private var history: some View {
         ForEach(brews) { brew in
-            Button { editingBrew = brew } label: { BrewRow(brew: brew) }
+            Button { if !readOnly { editingBrew = brew } } label: { BrewRow(brew: brew) }
                 .buttonStyle(.plain)
-                .contextMenu { Button("삭제", role: .destructive) { deleteBrew(brew) } }
+                .contextMenu { if !readOnly { Button("삭제", role: .destructive) { deleteBrew(brew) } } }
             if brew != brews.last { Divider().overlay(Color.hairline) }
         }
     }

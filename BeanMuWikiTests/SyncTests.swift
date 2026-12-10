@@ -230,6 +230,22 @@ struct SyncTests {
         #expect(bean.brews.count == 2 && bean.brews.contains { $0.notes == "웹에서 만듦" && $0.waterTempC == 92 })
         #expect(!bean.brews.contains { $0.uuid == doomed.uuid })
     }
+
+    /// 팀원 원두(TeamStore): 웹 문서 → 따로 둔 메모리 저장소에 원두·기록. 저장(save)하지 않아 동기화(didSave)가 안 걸리고 내 저장소엔 없음
+    @Test func teammateBeansStayOutOfMyStore() throws {
+        let mine = try makeContainer(), team = try makeContainer()
+        let ctx = ModelContext(team); ctx.autosaveEnabled = false
+        let brew: [String: Any] = ["uuid": UUID().uuidString, "date": "2026-11-20T16:22:00.000Z", "updatedAt": "2026-11-20T16:22:00.000Z",
+                                   "method": "V60", "isIced": false, "doseGrams": 15, "waterGrams": 240, "iceGrams": NSNull(), "waterTempC": 92,
+                                   "grind": "", "time": "", "notes": "", "variant": "", "isFavorite": true, "rating": 4, "steps": [] as [Any]]
+        let web: [String: Any] = ["id": UUID().uuidString, "name": "팀원 원두", "roaster": "", "country": "", "region": "", "farm": "", "altitude": "",
+                                  "variety": "", "process": "", "roastLevel": "", "url": "", "memo": "", "cupNotes": [] as [Any], "isBlend": false,
+                                  "updatedAt": "2026-11-20T16:22:00.000Z", "brews": [brew]]
+        let beans = TeamStore.insert([try FirestoreSync.beanDTO(web)], into: ctx)
+        #expect(beans.count == 1 && beans[0].name == "팀원 원두" && beans[0].favoriteBrew(iced: false)?.waterGrams == 240)
+        #expect(ctx.hasChanges)   // save 안 함
+        #expect(try Snapshot.make(from: mine.mainContext).beans.isEmpty)
+    }
 }
 
 /// 스냅샷 인코딩 정밀도(밀리초) 안에서 같은 시각
