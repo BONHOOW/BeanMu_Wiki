@@ -1,8 +1,9 @@
 import { onAuthStateChanged, type User } from 'firebase/auth'
 import { Component, type ReactNode, useEffect, useState } from 'react'
 import { BeanDetail } from './BeanViews'
-import { ADMIN_EMAIL, addInvite, auth, isInvited, listInvites, listMembers, logOut, removeInvite, signIn, touchMember, type Member } from './firebase'
+import { ADMIN_EMAIL, type Feedback, addInvite, auth, isInvited, listInvites, listMembers, logOut, removeInvite, signIn, touchMember, watchFeedback, type Member } from './firebase'
 import { Guide } from './Guide'
+import { FeedbackPage, Notices } from './Feedback'
 import { NoticeModal, Settings } from './Settings'
 import { AiPill, openImport } from './ImportPage'
 import { Library } from './Library'
@@ -72,7 +73,9 @@ export function App() {
   if (page === 'team') body = <Members me={user.uid} />
   else if (page === 'admin' && isAdmin) body = <Invites />
   else if (page === 'guide') body = <Guide />
-  else if (page === 'settings') body = <Settings user={user} />
+  else if (page === 'settings') body = <Settings user={user} admin={isAdmin} />
+  else if (page === 'notices') body = <Notices />
+  else if (page === 'feedback') body = <FeedbackPage user={user} admin={isAdmin} />
   else if (page === 'm' && a && c) body = <BeanDetail uid={a} me={user.uid} beanId={c} own={own} serving={q.get('s')} />
   else if (page === 'm' && a && !own) body = <Library uid={a} facet={q.get('f') ?? 'all'} />
   else { home = true; body = <Library uid={user.uid} user={user} facet={q.get('f') ?? 'all'} /> }
@@ -84,8 +87,10 @@ export function App() {
         <nav>
           <a href="#/" className={tab === 'home' ? 'on' : ''}>내 원두</a>
           <a href="#/team" className={tab === 'team' ? 'on' : ''}>팀원</a>
+          <a href="#/notices" className={tab === 'notices' ? 'on' : ''}>공지</a>
+          <a href="#/feedback" className={tab === 'feedback' ? 'on' : ''}>피드백{isAdmin && <OpenFeedback />}</a>
           <a href="#/guide" className={tab === 'guide' ? 'on' : ''}>가이드</a>
-          {isAdmin && <a href="#/admin" className={tab === 'admin' ? 'on' : ''}>초대</a>}
+          {/* 초대 관리는 설정 › 관리자로(탭이 늘어 폰 머리줄이 넘침) */}
           {/* 계정 버튼 → 설정(내 장비·업데이트 소식·로그아웃). 눌러서 바로 로그아웃 확인이 뜨던 것 */}
           <a href="#/settings" className={`me ${tab === 'settings' ? 'on' : ''}`} title={`${user.email} · 설정`} aria-label={`설정 · ${user.email}`}>
             {user.photoURL ? <img src={user.photoURL} alt="" referrerPolicy="no-referrer" /> : (user.displayName ?? user.email ?? '?').slice(0, 1).toUpperCase()}
@@ -141,6 +146,13 @@ export function friendly(e: unknown): string {
   if (code.endsWith('unavailable') || code.endsWith('network-request-failed')) return '서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.'
   if (code.endsWith('resource-exhausted')) return '오늘 쓸 수 있는 무료 한도를 넘었습니다. 내일 다시 시도해 주세요.'
   return String((e as Error)?.message ?? e)
+}
+
+/** 관리자: 아직 '접수' 상태인 피드백 수(피드백 탭 옆 배지) */
+function OpenFeedback() {
+  const [items] = useLive<Feedback[]>(watchFeedback, [])
+  const n = items?.filter((f) => f.status === 'open').length ?? 0
+  return n ? <span className="count-badge" aria-label={`새 피드백 ${n}개`}>{n}</span> : null
 }
 
 /** 저장·되돌리기·가져오기가 끝났다는 짧은 알림(화면 아래, 4초). 화면을 옮겨도 이어서 보임 */

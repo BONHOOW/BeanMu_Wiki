@@ -1,7 +1,7 @@
 // firestore.rules 검증 — `npm run test:rules` (Firestore 에뮬레이터 필요, Java 11+)
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import { readFileSync } from 'node:fs'
-import { deleteDoc, doc, getDoc, increment, setDoc } from 'firebase/firestore'
+import { arrayUnion, deleteDoc, doc, getDoc, increment, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
 import { afterAll, beforeAll, describe, it } from 'vitest'
 
 let env: RulesTestEnvironment
@@ -84,5 +84,23 @@ describe('firestore.rules', () => {
   it('unverified email is not admin', async () => {
     const fake = env.authenticatedContext('fake', { email: 'gkh30878@gmail.com', email_verified: false }).firestore()
     await assertFails(setDoc(doc(fake, 'allowlist/evil@gmail.com'), {}))
+  })
+  it('feedback: invited users post as themselves, only admin sets status·replies, authors delete while open', async () => {
+    const post = (uid: string, over: Record<string, unknown> = {}) => ({ uid, name: '친구', text: '타이머 소리가 있으면 좋겠어요', status: 'open', replies: [], createdAt: serverTimestamp(), ...over })
+    await assertSucceeds(setDoc(doc(friend(), 'feedback/f1'), post('friend')))
+    await assertFails(setDoc(doc(friend(), 'feedback/f2'), post('admin')))                      // 남의 이름으로
+    await assertFails(setDoc(doc(friend(), 'feedback/f3'), post('friend', { status: 'done' })))   // 처음부터 해결
+    await assertFails(setDoc(doc(friend(), 'feedback/f4'), post('friend', { text: '' })))
+    await assertFails(setDoc(doc(stranger(), 'feedback/f5'), post('stranger')))
+    await assertSucceeds(getDoc(doc(friend(), 'feedback/f1')))
+    await assertFails(getDoc(doc(stranger(), 'feedback/f1')))
+    await assertFails(updateDoc(doc(friend(), 'feedback/f1'), { status: 'done' }))               // 쓴 사람도 상태는 못 바꿈
+    await assertSucceeds(updateDoc(doc(admin(), 'feedback/f1'), { status: 'doing', replies: arrayUnion({ text: '확인 중이에요', at: 'x' }), updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(admin(), 'feedback/f1'), { status: 'maybe' }))
+    await assertFails(updateDoc(doc(admin(), 'feedback/f1'), { text: '고쳐 씀' }))
+    await assertFails(deleteDoc(doc(friend(), 'feedback/f1')))                                    // 진행 중이면 쓴 사람도 못 지움
+    await assertSucceeds(setDoc(doc(friend(), 'feedback/f6'), post('friend')))
+    await assertSucceeds(deleteDoc(doc(friend(), 'feedback/f6')))
+    await assertSucceeds(deleteDoc(doc(admin(), 'feedback/f1')))
   })
 })

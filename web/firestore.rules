@@ -39,6 +39,24 @@ service cloud.firestore {
         allow read, write: if invited() && request.auth.uid == uid;
       }
     }
+    // 피드백 게시판(2026-12-10): 초대된 사람은 모두 읽고 자기 이름으로 올림(상태 '접수'·답글 없이).
+    // 상태(접수·진행 중·해결·불가)와 답글은 관리자만. 지우기는 쓴 사람(아직 접수 상태일 때)·관리자
+    function newFeedback() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['uid', 'name', 'text', 'createdAt', 'status', 'replies'])
+        && d.uid == request.auth.uid && d.name is string && d.name.size() <= 80
+        && d.text is string && d.text.size() > 0 && d.text.size() <= 2000
+        && d.status == 'open' && d.replies is list && d.replies.size() == 0 && d.createdAt == request.time;
+    }
+    match /feedback/{id} {
+      allow read: if invited();
+      allow create: if invited() && newFeedback();
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'replies', 'updatedAt'])
+        && request.resource.data.status in ['open', 'doing', 'done', 'wontfix']
+        && request.resource.data.replies is list && request.resource.data.replies.size() <= 100;
+      allow delete: if isAdmin() || (invited() && resource.data.uid == request.auth.uid && resource.data.status == 'open');
+    }
     // AI 하루 사용 횟수(팀 공용, 날짜별 문서) — 초대된 사람이 1씩만 올림
     match /usage/{day} {
       allow read: if invited();

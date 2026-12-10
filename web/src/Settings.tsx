@@ -1,7 +1,7 @@
 // 설정(계정 단위) — 내 장비 · 업데이트 소식 · 계정. 그리고 새 소식이 있으면 들어올 때 한 번 띄우는 '새로워진 점' 창
 import type { User } from 'firebase/auth'
 import { useEffect, useState } from 'react'
-import { friendly, toast, useLive, useLoad, useTitle } from './App'
+import { friendly, toast, useLive, useTitle } from './App'
 import { Sheet } from './BeanDialogs'
 import { logOut, saveEquipment, watchEquipment } from './firebase'
 import { EquipmentPicker, useAi } from './ImportPage'
@@ -20,7 +20,7 @@ const SEEN = 'bmw.noticeSeen'
 const readSeen = (): string[] | null => { try { const v = localStorage.getItem(SEEN); return v ? JSON.parse(v) : null } catch { return null } }
 const writeSeen = (ids: string[]) => { try { localStorage.setItem(SEEN, JSON.stringify(ids)) } catch { /* 사생활 보호 모드: 다음에 또 보임 */ } }
 
-function NoticeItem({ n }: { n: Notice }) {
+export function NoticeItem({ n }: { n: Notice }) {
   return (
     <article className="notice">
       <h3>{n.title} <span className="muted small">{n.date}</span></h3>
@@ -40,15 +40,15 @@ export function NoticeModal() {
   return (
     <Sheet title="새로워진 점" onClose={close}>
       {show.map((n) => <NoticeItem key={n.id} n={n} />)}
+      <p className="muted small">지난 소식은 위쪽 <b>공지</b> 탭에서 모아 볼 수 있어요.</p>
       <div className="sheet-foot end"><button className="primary" onClick={close}>확인</button></div>
     </Sheet>
   )
 }
 
-export function Settings({ user }: { user: User }) {
+export function Settings({ user, admin }: { user: User; admin: boolean }) {
   useTitle('설정')
   const [equipment] = useLive<Equipment>(watchEquipment(user.uid), [user.uid])
-  const [notices] = useLoad(loadNotices, [])
   const save = (e: Equipment) => saveEquipment(user.uid, e).then(() => toast('내 장비를 저장했어요')).catch((er) => alert(`저장하지 못했습니다: ${friendly(er)}`))
   return (
     <section className="narrow settings">
@@ -58,11 +58,12 @@ export function Settings({ user }: { user: User }) {
         <p className="muted small">레시피 카드에 <b>내 그라인더 값을 먼저</b> 크게 보여 주고(나머지는 접힘), AI로 만들기의 기본 선택이 됩니다. 그라인더를 모두 켜 두면 전부 보입니다. 빈무위키 앱과 같은 설정입니다.</p>
         {equipment ? <EquipmentPicker value={equipment} onChange={save} open /> : <p className="muted">불러오는 중…</p>}
       </div>
-      <div className="card">
-        <h3 className="cardtitle">업데이트 소식</h3>
-        {notices === undefined ? <p className="muted small">불러오는 중…</p>
-          : notices.length ? notices.map((n) => <NoticeItem key={n.id} n={n} />) : <p className="muted small">아직 소식이 없어요.</p>}
-      </div>
+      {admin && (
+        <div className="card">
+          <h3 className="cardtitle">관리자</h3>
+          <div className="inline wrap"><a className="button" href="#/admin">초대 관리</a><a className="button" href="#/feedback">피드백 확인</a></div>
+        </div>
+      )}
       <div className="card">
         <h3 className="cardtitle">계정</h3>
         <div className="titlebar">

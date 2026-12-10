@@ -426,3 +426,23 @@ body:has(.aipill) .toast { bottom: 104px; }
 .settings .equip summary { display: none; }   /* 설정에선 늘 펼침 — 접는 머리줄 없이 칩만 */
 .notice + .notice { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
 .notice h3 { margin: 0 0 6px; font-size: 16px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+
+/* 피드백 게시판 */
+.inline.end { justify-content: flex-end; margin-top: 8px; }
+.feedback .card textarea { font-family: inherit; font-size: 15px; }
+.feedback > .seg { margin: 16px 0 4px; }
+.fb .head { gap: 8px; }
+.fb .head .link.danger { margin-left: auto; }
+.fb-text { white-space: pre-wrap; margin: 10px 0 0; }
+.status { font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: var(--tint); color: var(--ink); }
+.status.doing { background: color-mix(in srgb, var(--iced) 28%, var(--card)); }
+.status.done { background: color-mix(in srgb, var(--brand) 18%, var(--card)); color: var(--brand); }
+.status.wontfix { background: color-mix(in srgb, var(--danger) 14%, var(--card)); color: var(--danger); }
+.reply { margin-top: 10px; padding: 8px 12px; border-radius: var(--r-s); background: var(--tint); font-size: 14px; }
+.reply p { margin: 2px 0 0; white-space: pre-wrap; }
+.fb-admin { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.fb-admin .seg { margin: 0; }
+.count-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 4px;
+  border-radius: 999px; background: var(--cherry); color: #fff; font-size: 11px; font-weight: 700; vertical-align: 1px; }
+/* 탭이 늘어 좁은 폰에서 머리줄이 넘치면 가로로 밀어 보기 */
+.top nav { min-width: 0; overflow-x: auto; scrollbar-width: none; }

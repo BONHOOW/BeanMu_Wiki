@@ -1,8 +1,8 @@
 import { initializeApp } from 'firebase/app'
 import { GoogleAuthProvider, connectAuthEmulator, getAuth, signInWithPopup, signOut, type User } from 'firebase/auth'
 import {
-  collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocs, increment, initializeFirestore, onSnapshot, orderBy,
-  persistentLocalCache, persistentMultipleTabManager, query, serverTimestamp, setDoc, writeBatch,
+  addDoc, arrayUnion, collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocs, increment, initializeFirestore, onSnapshot, orderBy,
+  persistentLocalCache, persistentMultipleTabManager, query, serverTimestamp, setDoc, updateDoc, writeBatch,
 } from 'firebase/firestore'
 import { type Bean, type Equipment, beanOf, equipmentOf, safePhoto } from './model'
 
@@ -142,3 +142,21 @@ export function aiResetText() {
   const [h, m, s] = new Date().toLocaleTimeString('en-GB', LA).split(':').map(Number)
   return new Date(Date.now() + ((24 - h) * 3600 - m * 60 - s) * 1000).toLocaleTimeString('ko-KR', { hour: 'numeric' })
 }
+
+// ── 피드백 게시판(firestore.rules feedback) — 팀원이 올리고, 관리자가 상태·답글 ──
+export type FeedbackStatus = 'open' | 'doing' | 'done' | 'wontfix'
+export interface Feedback { id: string; uid: string; name: string; text: string; status: FeedbackStatus; createdAt?: { seconds: number } | null; replies: { text: string; at: string }[] }
+const feedbackCol = () => collection(db, 'feedback')
+const STATUSES: FeedbackStatus[] = ['open', 'doing', 'done', 'wontfix']
+export const watchFeedback = (next: (items: Feedback[]) => void, fail: (e: Error) => void) =>
+  onSnapshot(query(feedbackCol(), orderBy('createdAt', 'desc')), (s) => next(s.docs.map((d) => {
+    const x = d.data()
+    return { id: d.id, uid: String(x.uid ?? ''), name: String(x.name ?? '팀원'), text: String(x.text ?? ''), createdAt: x.createdAt ?? null,
+      status: STATUSES.includes(x.status) ? x.status : 'open', replies: Array.isArray(x.replies) ? x.replies : [] }
+  })), fail)
+export const addFeedback = (user: User, text: string) =>
+  addDoc(feedbackCol(), { uid: user.uid, name: (user.displayName ?? user.email?.split('@')[0] ?? '팀원').slice(0, 80), text, status: 'open', replies: [], createdAt: serverTimestamp() })
+export const setFeedbackStatus = (id: string, status: FeedbackStatus) => updateDoc(doc(db, 'feedback', id), { status, updatedAt: serverTimestamp() })
+export const replyFeedback = (id: string, text: string) =>
+  updateDoc(doc(db, 'feedback', id), { replies: arrayUnion({ text, at: new Date().toISOString() }), updatedAt: serverTimestamp() })
+export const deleteFeedback = (id: string) => deleteDoc(doc(db, 'feedback', id))
