@@ -449,6 +449,58 @@ final class UserJourneyTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(app.buttons.matching(NSPredicate(format: "label CONTAINS 'ICED'")).count, 2)
     }
 
+    /// 업데이트 공지: -debugNotice면 켤 때 '새로워진 점'이 뜨고 확인으로 닫힌다. 설정 '업데이트 소식'으로 다시 볼 수 있다.
+    /// (-debugNotice 없는 -inMemory 실행에선 공지가 아예 꺼진다 — 다른 UI 테스트가 다 그 확인)
+    func testUpdateNoticeSheet() {
+        app.launchArguments += ["-seed", "-debugNotice"]
+        app.launch()
+        let ok = app.buttons["noticeOK"]
+        XCTAssertTrue(ok.waitForExistence(timeout: 5))
+        XCTAssertTrue(element(containing: "새로워진 점").exists)
+        XCTAssertTrue(element(containing: "내 장비는 이제 설정에서").exists)
+        ok.tap()
+        XCTAssertTrue(ok.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(element(containing: "에티오피아 예가체프 G1").waitForExistence(timeout: 3))
+
+        app.buttons["settingsButton"].tap()
+        XCTAssertTrue(element(containing: "Google 로그인하면 설정할 수 있어요").waitForExistence(timeout: 3))   // 로그인 전 내 장비
+        let again = app.buttons["showNotices"]
+        scrollTo(again)
+        again.tap()
+        XCTAssertTrue(ok.waitForExistence(timeout: 5))
+        ok.tap()
+        XCTAssertTrue(ok.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(again.exists)   // 설정으로 돌아옴
+    }
+
+    /// AI로 만들기 '이번 요청 장비': 계정 내 장비(-debugGrinders로 주입)로 시작하고, 칩을 고치면 이번 요청에만 남는다(닫았다 열어도 유지, 계정 값은 그대로)
+    func testAIRequestEquipmentSeedsFromAccount() {
+        app.launchArguments += ["-seed", "-debugGrinders", "코만단테 C40"]
+        app.launch()
+        XCTAssertTrue(element(containing: "에티오피아 예가체프 G1").waitForExistence(timeout: 5))
+        tab("레시피").tap()   // 레시피 목록이 계정 장비를 채운다(loadEquipmentIfNeeded)
+        XCTAssertTrue(element(containing: "에티오피아 예가체프 G1").waitForExistence(timeout: 5))
+        tab("원두").tap()
+
+        let open = app.buttons["AI로 만들기"].firstMatch
+        XCTAssertTrue(open.waitForExistence(timeout: 3))
+        open.tap()
+        let row = app.descendants(matching: .any)["equipment"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(element(containing: "그라인더 1대").waitForExistence(timeout: 3))   // 계정 값으로 시작
+        XCTAssertTrue(element(containing: "기본값은 설정의").exists)
+        row.tap()   // 펼치기
+        let chip = app.buttons["타임모어 C3S"]
+        XCTAssertTrue(chip.waitForExistence(timeout: 3))
+        chip.tap()
+        XCTAssertTrue(element(containing: "그라인더 2대").waitForExistence(timeout: 3))
+
+        app.buttons["닫기"].firstMatch.tap()
+        XCTAssertTrue(row.waitForNonExistence(timeout: 3))
+        open.tap()
+        XCTAssertTrue(element(containing: "그라인더 2대").waitForExistence(timeout: 5))   // 이번 요청 사본은 닫아도 남음
+    }
+
     /// 설정 시트: "JSON 백업" 섹션에 내보내기·AirDrop 공유·가져오기 → 내보내기는 시스템 문서 피커(취소로 닫음) → 완료로 목록 복귀
     func testSettingsBackupSheet() {
         app.launchArguments.append("-seed")

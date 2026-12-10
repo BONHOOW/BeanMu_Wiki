@@ -90,6 +90,7 @@ import UIKit
     func signOut() async {
         await auth.signOut()
         AIRecipe.forgetFirebase()
+        AIJob.shared.equipment = nil   // 지난 계정의 내 장비가 다음 계정의 로드를 막지 않게(loadEquipmentIfNeeded는 nil일 때만 받음)
         lastSyncAt = nil; remoteModifiedTime = nil
         state = .signedOut
     }

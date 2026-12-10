@@ -41,7 +41,7 @@ struct BeanMuWikiApp: App {
     private var mainWindow: some Scene {
         WindowGroup {
             #if os(macOS)
-            MacRootView().rootStyle().aiRecipeHost()
+            MacRootView().rootStyle().aiRecipeHost().noticeHost()
             #else
             TabView(selection: $tab) {
                 Tab("원두", systemImage: "cup.and.saucer", value: "beans") { BeanListView() }
@@ -50,6 +50,7 @@ struct BeanMuWikiApp: App {
             }
             .rootStyle()
             .aiRecipeHost()
+            .noticeHost()
             .onChange(of: AIJob.shared.saved) { _, bean in if bean != nil { tab = "beans" } }
             #endif
         }

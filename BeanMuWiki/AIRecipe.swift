@@ -380,7 +380,8 @@ extension AIRecipe {
     var note = ""
     var photos: [Data] = []
     var left: Int?                   // 오늘 남은 횟수 (nil = 아직 모름)
-    var equipment: AIRecipe.Equipment?   // 내 장비 (nil = 불러오는 중 — 그동안 고르기·만들기 막음)
+    var equipment: AIRecipe.Equipment?   // 계정의 내 장비(설정에서 바꿈) — 레시피 카드 '내 그라인더'·AI 창 기본값. nil = 아직 모름(로그인 전·못 받음)
+    var requestEquipment: AIRecipe.Equipment?   // 이번 요청 장비(AI 창에서 고친 것, nil = 계정 값 그대로). 계정엔 저장하지 않는다
     private(set) var expectedChars = AIRecipe.expectedChars(drippers: 3)   // 지금 작업의 진행률 기준
     var usageError: String?
     var saved: Bean?                 // 저장 직후 목록에서 선택할 원두
@@ -393,10 +394,12 @@ extension AIRecipe {
         catch { usageError = error.localizedDescription }
     }
 
+    /// 계정 장비를 새로 받는다(설정·AI 창을 열 때 — 웹에서 바꿨을 수 있음). 로그인 전·실패면 그대로 둔다:
+    /// 기본 장비를 계정 값처럼 채우면 로그인 뒤 loadEquipmentIfNeeded가 다시 받지 않고, 설정에서 그 기본값이 저장돼 웹 값을 덮을 수 있다
     func loadEquipment(_ auth: GoogleAuth?) async {
-        // 못 불러오면(로그인 전·네트워크) 기본 장비로 — 사용자가 고르기 전엔 저장하지 않으니 웹 값을 덮지 않는다
-        guard let auth else { equipment = AIRecipe.Equipment(saved: nil); return }
-        equipment = (try? await AIRecipe.loadEquipment(auth)) ?? AIRecipe.Equipment(saved: nil)
+        guard let auth else { return }
+        let before = equipment
+        if let e = try? await AIRecipe.loadEquipment(auth), equipment == before { equipment = e }   // 받는 사이 설정에서 바꿨으면 그 값을 둔다
     }
 
     /// 레시피 카드의 '내 그라인더'(GrindChips)용 — 아직 모를 때 한 번만(카드가 여러 장이어도). 로그인 전·실패면 nil로 둬 전부 보이고 다음에 다시
@@ -405,22 +408,22 @@ extension AIRecipe {
         // `-debugGrinders "코만단테 C40,타임모어 S5 PRO"`: 로그인 없이 내 그라인더 접힘 화면 검증용
         if equipment == nil, let g = debugArg("-debugGrinders") { equipment = .init(drippers: AIRecipe.Equipment.standard.drippers, grinders: g.components(separatedBy: ",")) }
         #endif
-        guard equipment == nil, let auth, !loadingEquipment else { return }
+        guard equipment == nil, !loadingEquipment else { return }
         loadingEquipment = true
         defer { loadingEquipment = false }
-        if let e = try? await AIRecipe.loadEquipment(auth), equipment == nil { equipment = e }
+        await loadEquipment(auth)
     }
     private var loadingEquipment = false
 
-    /// 고른 장비를 바로 쓰고 계정에 저장(실패해도 이번 작업엔 그대로)
-    func setEquipment(_ e: AIRecipe.Equipment, _ auth: GoogleAuth?) {
+    /// 계정 장비를 바꾸고 저장(설정 '내 장비'). 저장 못 하면 되돌리고 던진다 — 저장 안 된 값이 저장된 것처럼 남지 않게
+    func setEquipment(_ e: AIRecipe.Equipment, _ auth: GoogleAuth) async throws {
+        let old = equipment
         equipment = e
-        guard let auth else { return }
-        Task { try? await AIRecipe.saveEquipment(e, auth) }
+        do { try await AIRecipe.saveEquipment(e, auth) } catch { if equipment == e { equipment = old }; throw error }
     }
 
-    func start(_ auth: GoogleAuth) {
-        guard let equipment else { return }
+    /// equipment = 이번 요청 장비(AI 창 칩). 계정 값(self.equipment)은 쓰지 않는다 — 고른 드리퍼·그라인더가 그대로 프롬프트·진행률에 들어간다
+    func start(_ auth: GoogleAuth, equipment: AIRecipe.Equipment) {
         let started = Date.now
         let expected = AIRecipe.expectedChars(drippers: equipment.drippers.count)
         expectedChars = expected
@@ -466,5 +469,5 @@ extension AIRecipe {
     }
 
     /// 입력까지 비운다 (저장·버리기)
-    func reset() { phase = .idle; url = ""; note = ""; photos = [] }
+    func reset() { phase = .idle; url = ""; note = ""; photos = []; requestEquipment = nil }
 }

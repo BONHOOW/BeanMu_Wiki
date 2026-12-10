@@ -26,6 +26,7 @@ struct AIRecipeSheet: View {
     @State private var picked: [PhotosPickerItem] = []
     @State private var camera = false
     @State private var choosingFiles = false
+    @State private var equipmentTried = false   // 계정 장비 받기를 한 번 해 봤나(못 받았으면 기본 장비로 시작)
 
     var body: some View {
         NavigationStack {
@@ -39,7 +40,8 @@ struct AIRecipeSheet: View {
         .formSheet()
         .task {
             await job.refreshUsage(engine?.auth)
-            await job.loadEquipment(engine?.auth)
+            await job.loadEquipment(TeamStore.auth(engine))   // 설정·웹에서 바꿨을 수 있어 열 때마다 새로
+            equipmentTried = true
         }
         .onChange(of: picked) { _, items in
             guard !items.isEmpty else { return }
@@ -98,12 +100,12 @@ struct AIRecipeSheet: View {
             .disabled(job.photos.count >= 6)
             TextField("요청 (선택) — 예: 아이스만", text: $job.note)
         } footer: {
-            Text("판매 페이지 링크나 원두 봉투·상세페이지 사진(최대 6장)을 넣으면 AI가 원두를 조사해 **내 장비**의 드리퍼마다 ICED·HOT 레시피를 만듭니다. **둘 다 넣으면 가장 정확합니다.**")
+            Text("판매 페이지 링크나 원두 봉투·상세페이지 사진(최대 6장)을 넣으면 AI가 원두를 조사해 **이번 요청 장비**의 드리퍼마다 ICED·HOT 레시피를 만듭니다. **둘 다 넣으면 가장 정확합니다.**")
         }
-        Section { equipment }
+        Section { equipment } footer: { Text("기본값은 설정의 **내 장비**에서 바꿉니다. 여기서 고친 건 이번 요청에만 쓰입니다.") }
         Section {
-            Button("레시피 만들기", systemImage: "sparkles") { if let auth = engine?.auth { job.start(auth) } }
-                .disabled(job.url.trimmingCharacters(in: .whitespaces).isEmpty && job.photos.isEmpty || (job.left ?? 0) == 0 || job.usageError != nil || job.equipment == nil)
+            Button("레시피 만들기", systemImage: "sparkles") { if let auth = engine?.auth, let e = requestEquipment { job.start(auth, equipment: e) } }
+                .disabled(job.url.trimmingCharacters(in: .whitespaces).isEmpty && job.photos.isEmpty || (job.left ?? 0) == 0 || job.usageError != nil || requestEquipment == nil)
         } footer: {
             VStack(alignment: .leading, spacing: Theme.s8) {
                 usageLine
@@ -112,20 +114,23 @@ struct AIRecipeSheet: View {
         }
     }
 
-    /// 내 장비 — 웹 AI 창과 같은 값(계정에 저장)·같은 규칙. 펼쳐서 칩으로 고름
+    /// 이번 요청 장비: 고치기 전엔 계정 값(설정 '내 장비'), 못 받았으면 기본. 칩을 누르면 이번 요청에만 쓰는 사본이 된다
+    private var requestEquipment: AIRecipe.Equipment? { job.requestEquipment ?? job.equipment ?? (equipmentTried ? .standard : nil) }
+
+    /// 이번 요청 장비 — 웹 AI 창과 같은 규칙. 펼쳐서 칩으로 고름. 계정엔 저장하지 않는다(2026-12-10 사용자 요청: 기본 장비는 설정, 요청 땐 고른 게 다 들어가게)
     @ViewBuilder private var equipment: some View {
-        if let e = job.equipment {
+        if let e = requestEquipment {
             DisclosureGroup {
                 EquipmentChips(title: "드리퍼", hint: "\(e.drippers.count)/\(AIRecipe.maxDrippers) · 드리퍼마다 ICED·HOT 1개씩",
                                all: AIRecipe.drippers, selected: e.drippers, max: AIRecipe.maxDrippers) {
-                    job.setEquipment(.init(drippers: $0, grinders: e.grinders), engine?.auth)
+                    job.requestEquipment = .init(drippers: $0, grinders: e.grinders)
                 }
-                EquipmentChips(title: "그라인더", hint: "레시피에 고른 것만 적힘", all: AIRecipe.grinders, selected: e.grinders, max: AIRecipe.grinders.count) {
-                    job.setEquipment(.init(drippers: e.drippers, grinders: $0), engine?.auth)
+                EquipmentChips(title: "그라인더", hint: "고른 그라인더마다 분쇄도가 적힘", all: AIRecipe.grinders, selected: e.grinders, max: AIRecipe.grinders.count) {
+                    job.requestEquipment = .init(drippers: e.drippers, grinders: $0)
                 }
             } label: {
                 HStack {
-                    Text("내 장비")
+                    Text("이번 요청 장비")
                     Spacer()
                     Text("\(e.drippers.joined(separator: " · ")) · 그라인더 \(e.grinders.count)대").foregroundStyle(.secondary).lineLimit(1)
                 }
@@ -134,7 +139,7 @@ struct AIRecipeSheet: View {
         } else {
             HStack(spacing: Theme.s8) {
                 ProgressView().controlSize(.small)
-                Text("내 장비 불러오는 중…").foregroundStyle(.secondary)
+                Text("장비 불러오는 중…").foregroundStyle(.secondary)
             }
         }
     }
@@ -205,8 +210,8 @@ struct AIRecipeSheet: View {
     }
 }
 
-/// 장비 칩 — 웹 AI 창 '내 장비'와 같은 규칙: 마지막 하나는 못 끄고, max개를 고르면 나머지는 흐리게. 고른 칩은 옅은 초록 + ✓
-private struct EquipmentChips: View {
+/// 장비 칩(AI 창 '이번 요청 장비'·설정 '내 장비') — 웹과 같은 규칙: 마지막 하나는 못 끄고, max개를 고르면 나머지는 흐리게. 고른 칩은 옅은 초록 + ✓
+struct EquipmentChips: View {
     let title: String, hint: String, all: [String], selected: [String], max: Int
     let onChange: ([String]) -> Void
 

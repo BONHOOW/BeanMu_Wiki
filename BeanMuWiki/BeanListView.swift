@@ -22,7 +22,11 @@ struct BeanListView: View {
                 #endif
                 .searchable(text: $search, prompt: "원두, 로스터리, 원산지, 가공, 컵노트")
                 #if DEBUG
-                .task { if CommandLine.arguments.contains("-debugOpen") { selection = debugBean(in: beans) } }
+                .task {
+                    if CommandLine.arguments.contains("-debugOpen") { selection = debugBean(in: beans) }
+                    if CommandLine.arguments.contains("-debugSettings") { showingSettings = true }   // 스크린샷용(Mac MacRootView와 같은 인자)
+                    if CommandLine.arguments.contains("-debugAI") { AIJob.shared.open = true }
+                }
                 #endif
                 .overlay {
                     if beans.isEmpty {

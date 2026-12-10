@@ -15,6 +15,27 @@ struct ModelTests {
         #expect(ConditionStrip.balanced(count: 0, maxColumns: 4) == (0, 0))
     }
 
+    /// 업데이트 공지 '봤음' 규칙(웹 noticesToShow와 같음) + 앱 전용 minBuild
+    @Test func noticeSeenRules() {
+        let n = { (id: String, min: Int?) in Notice(id: id, title: id, minBuild: min) }
+        let feed = [n("5", 99), n("4", nil), n("3", 27), n("2", nil), n("1", nil), n("0", nil)]   // 최신이 앞
+        #expect(Notices.unseen(feed, seen: nil, build: 27).map(\.id) == ["4"])                  // 새 설치: 최신 하나만(5는 minBuild 99라 빠짐)
+        #expect(Notices.unseen(feed, seen: ["4"], build: 27).map(\.id) == ["3", "2", "1"])     // 안 본 것만 최대 3개
+        #expect(Notices.unseen(feed, seen: ["4", "2"], build: 26).map(\.id) == ["1", "0"])     // minBuild 27은 26에서 안 보임
+        #expect(Notices.unseen([], seen: nil, build: 27).isEmpty)
+        let seen = Notices.dismissed(feed, seen: ["x", "4"], build: 27)
+        #expect(seen == ["x", "4", "3", "2", "1", "0"])                                          // 닫으면 보일 공지 전부(5는 아직 아님)
+        #expect(Notices.unseen(feed, seen: seen, build: 27).isEmpty)
+        #expect(Notices.unseen(feed, seen: seen, build: 99).map(\.id) == ["5"])                // 그 빌드로 올리면 뜸
+
+        // notices.json 모양(웹과 같은 파일): 전체 필드 · id·title만 · 빈 목록 · 배포 전 HTML(빈 목록)
+        let json = #"{"notices": [{"id": "2026-12-10-equipment", "date": "2026-12-10", "title": "T", "body": "**굵게**\n• 항목", "minBuild": 27}, {"id": "b", "title": "B"}]}"#
+        let parsed = Notices.parse(Data(json.utf8))
+        #expect(parsed.map(\.id) == ["2026-12-10-equipment", "b"] && parsed[0].minBuild == 27 && parsed[0].body == "**굵게**\n• 항목" && parsed[1].date == nil)
+        #expect(Notices.parse(Data(#"{"notices": []}"#.utf8)).isEmpty)
+        #expect(Notices.parse(Data("<!doctype html><html></html>".utf8)).isEmpty)
+    }
+
     @Test func ratioText() {
         let brew = Brew()
         brew.doseGrams = 15; brew.waterGrams = 240
