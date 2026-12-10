@@ -3,13 +3,13 @@
   <channel>
     <title>BeanMuWiki</title>
     <item>
-      <title>버전 0.9.9</title>
-      <pubDate>Thu, 10 Dec 2026 05:26:32 +0000</pubDate>
-      <sparkle:version>24</sparkle:version>
-      <sparkle:shortVersionString>0.9.9</sparkle:shortVersionString>
+      <title>버전 0.9.10</title>
+      <pubDate>Thu, 10 Dec 2026 05:37:49 +0000</pubDate>
+      <sparkle:version>25</sparkle:version>
+      <sparkle:shortVersionString>0.9.10</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0.0</sparkle:minimumSystemVersion>
-      <description><![CDATA[<p>팀원 원두 보기 — 사이드바 '팀원'에서 웹 팀원들의 원두와 레시피를 보고 타이머로 추출할 수 있어요(보기 전용)</p>]]></description>
-      <enclosure url="https://github.com/BONHOOW/BeanMu_Wiki/releases/download/v0.9.9/BeanMuWiki-0.9.9.dmg" sparkle:edSignature="PqAM8+YU3m8zOyU4bDb41tr5y4mab8uSqYY0rzSBGlu9sVzAxJpbIR3V9JM1lMNUdjmL+GokHGIPriO8yIg1BA==" length="4616659" type="application/octet-stream"/>
+      <description><![CDATA[<p>팀원 원두 목록 행이 납작하게 잘려 보이던 것 수정, 사이드바 '팀원'을 라이브러리 바로 아래로</p>]]></description>
+      <enclosure url="https://github.com/BONHOOW/BeanMu_Wiki/releases/download/v0.9.10/BeanMuWiki-0.9.10.dmg" sparkle:edSignature="kIKdBY7ZfoW//oBmKfgyANzs9VK//3zqYFhlhnw5y/OOv1YWTREXSSn1fkXmi/OXT8MOqjDn7+vCilC3OfLpCA==" length="4622305" type="application/octet-stream"/>
     </item>
   </channel>
 </rss>
