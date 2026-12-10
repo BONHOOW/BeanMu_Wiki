@@ -3,13 +3,13 @@
   <channel>
     <title>BeanMuWiki</title>
     <item>
-      <title>버전 0.9.10</title>
-      <pubDate>Thu, 10 Dec 2026 05:37:49 +0000</pubDate>
-      <sparkle:version>25</sparkle:version>
-      <sparkle:shortVersionString>0.9.10</sparkle:shortVersionString>
+      <title>버전 0.9.11</title>
+      <pubDate>Thu, 10 Dec 2026 07:21:45 +0000</pubDate>
+      <sparkle:version>26</sparkle:version>
+      <sparkle:shortVersionString>0.9.11</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0.0</sparkle:minimumSystemVersion>
-      <description><![CDATA[<p>팀원 원두 목록 행이 납작하게 잘려 보이던 것 수정, 사이드바 '팀원'을 라이브러리 바로 아래로</p>]]></description>
-      <enclosure url="https://github.com/BONHOOW/BeanMu_Wiki/releases/download/v0.9.10/BeanMuWiki-0.9.10.dmg" sparkle:edSignature="kIKdBY7ZfoW//oBmKfgyANzs9VK//3zqYFhlhnw5y/OOv1YWTREXSSn1fkXmi/OXT8MOqjDn7+vCilC3OfLpCA==" length="4622305" type="application/octet-stream"/>
+      <description><![CDATA[<p>추출 중 화면 개선(지금 부을 g를 크게, 드리퍼·뒤로로 측정이 사라지지 않게), 내 그라인더 값 먼저, 다크 모드 버튼 대비, 삭제 전 확인 등 UX 개선</p>]]></description>
+      <enclosure url="https://github.com/BONHOOW/BeanMu_Wiki/releases/download/v0.9.11/BeanMuWiki-0.9.11.dmg" sparkle:edSignature="H2eW6rNwrQzAZzIoYPNtg/5SyAs0gNCbx1PUEbOPWzlpwr5VV4jhXECGaeRvZG2bhXA0xhVgQMbVncUgrcT4DA==" length="4814642" type="application/octet-stream"/>
     </item>
   </channel>
 </rss>
