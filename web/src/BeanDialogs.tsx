@@ -1,25 +1,29 @@
 // 원두 문서의 창 두 개: 원두 정보 편집(앱 BeanFormView와 같은 항목, 사진 제외) · AI 맛 보정(앱 CalibrateSheet와 같은 흐름)
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { useLive } from './App'
+import { friendly, toast, useLive } from './App'
 import { aiResetText, countAiUse, listBeans, saveBeans, watchAiUsage, watchBeans } from './firebase'
 import { FLAGS } from './flags'
 import { AI_DAILY, useSeconds } from './ImportPage'
 import {
-  type Bean, type Brew, type Feedback, ROAST_LEVELS, TASTE_PRESETS, applyCalibration, calibrationNote, calibrationText, copyCalibrated, memoHtml,
+  type Bean, type Brew, type Feedback, ROAST_LEVELS, TASTE_PRESETS, applyCalibration, calibrationNo, calibrationNote, calibrationText, copyCalibrated, memoHtml,
   fitCalibration, numberCalibration, parseImport, recipeChanges,
 } from './model'
 
-/** 가운데 카드(휴대폰은 아래 시트) 창 — ImportDialog와 같은 모양. busy면 닫기 막음 */
-export function Sheet({ title, sub, busy, onClose, children }: { title: string; sub?: string; busy?: boolean; onClose: () => void; children: ReactNode }) {
+/**
+ * 가운데 카드(휴대폰은 아래 시트) 창 — ImportDialog와 같은 모양. busy면 닫기 막음.
+ * dirty(입력이 바뀜)면 바깥 클릭은 무시하고 ✕·Esc는 확인 — 폰 시트 위쪽 어두운 띠를 스쳐 14칸 편집이 사라지던 것(2026-12-10 UX 진단)
+ */
+export function Sheet({ title, sub, busy, dirty, onClose, children }: { title: string; sub?: string; busy?: boolean; dirty?: boolean; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => { ref.current?.showModal(); ref.current?.focus() }, [])   // 첫 버튼(닫기)이 아니라 창에 포커스
+  const keep = () => busy || (dirty && !confirm('저장하지 않고 닫을까요? 입력한 내용이 사라집니다.'))
   return (
-    <dialog ref={ref} className="sheet" tabIndex={-1} onClose={onClose} onCancel={(e) => busy && e.preventDefault()}
-      onClick={(e) => e.target === ref.current && !busy && ref.current?.close()}>
+    <dialog ref={ref} className="sheet" tabIndex={-1} onClose={onClose} onCancel={(e) => keep() && e.preventDefault()}
+      onClick={(e) => e.target === ref.current && !busy && !dirty && ref.current?.close()}>
       <div className="sheet-body">
         <div className="titlebar">
           <div><h2>{title}</h2>{sub && <p className="muted small">{sub}</p>}</div>
-          <button className="close" onClick={() => ref.current?.close()} disabled={busy} aria-label="닫기">✕</button>
+          <button className="close" onClick={() => !keep() && ref.current?.close()} disabled={busy} aria-label="닫기">✕</button>
         </div>
         {children}
       </div>
@@ -38,6 +42,7 @@ export function EditBeanDialog({ uid, bean, onClose }: { uid: string; bean: Bean
   const [f, setF] = useState<Record<string, string>>({ ...Object.fromEntries(FIELDS.map((k) => [k, bean[k]])), name: bean.name,
     roastLevel: bean.roastLevel, memo: bean.memo, cupNotes: bean.cupNotes.join(', ') })
   const [blend, setBlend] = useState(bean.isBlend)
+  const [name0] = useState(() => JSON.stringify([f, blend]))   // 처음 값 — 바뀌었으면 닫을 때 확인
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const set = (k: string) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: e.target.value }))
@@ -54,11 +59,12 @@ export function EditBeanDialog({ uid, bean, onClose }: { uid: string; bean: Bean
       updatedAt: new Date().toISOString(),   // 앱 동기화(LWW)가 이 수정을 최신으로 보게
     }
     setBusy(true); setErr('')
-    try { await saveBeans(uid, [next]); onClose() } catch (e: any) { setErr(`저장하지 못했습니다: ${e.message ?? e}`); setBusy(false) }
+    try { await saveBeans(uid, [next]); onClose(); toast('원두 정보를 저장했어요') } catch (e) { setErr(`저장하지 못했습니다: ${friendly(e)}`); setBusy(false) }
   }
+  const dirty = name0 !== JSON.stringify([f, blend])
 
   return (
-    <Sheet title="원두 편집" busy={busy} onClose={onClose}>
+    <Sheet title="원두 편집" busy={busy} dirty={dirty} onClose={onClose}>
       <div className="form-grid">
         <label className="wide">원두 이름<input value={f.name} onChange={set('name')} /></label>
         {FIELDS.filter((k) => k !== 'url').map((k) => (
@@ -78,12 +84,12 @@ export function EditBeanDialog({ uid, bean, onClose }: { uid: string; bean: Bean
         </fieldset>
         <label className="wide"><span>컵노트 <span className="muted">(쉼표로 구분)</span></span><input value={f.cupNotes} onChange={set('cupNotes')} placeholder="자스민, 레몬, 홍차" /></label>
         <label className="wide">{LABELS.url}<input type="url" value={f.url} onChange={set('url')} placeholder="https://…" /></label>
-        <label className="wide">메모<textarea rows={6} value={f.memo} onChange={set('memo')} /></label>
+        <label className="wide"><span>메모 <span className="muted">(**굵게** 쓸 수 있음)</span></span><textarea rows={6} value={f.memo} onChange={set('memo')} /></label>
       </div>
       {(['roaster', 'country', 'variety', 'process'] as const).map((k) => (
         <datalist key={k} id={`dl-${k}`}>{known(k).map((v) => <option key={v} value={v} />)}</datalist>
       ))}
-      {err && <p className="error">{err}</p>}
+      {err && <ErrorText text={err} />}
       <div className="sheet-foot end">
         <button onClick={onClose} disabled={busy}>취소</button>
         <button className="primary" onClick={save} disabled={busy}>{busy ? '저장하는 중…' : '저장'}</button>
@@ -132,12 +138,19 @@ export function CalibrateDialog({ uid, me, bean, brew, onClose }: { uid: string;
   const save = async (next: Brew) => {
     setBusy(true); setErr('')
     try {
-      if (own) { await saveBeans(uid, [applyCalibration(bean, brew, next, rating)]); return onClose() }
+      if (own) {
+        const saved = applyCalibration(bean, brew, next, rating)
+        await saveBeans(uid, [saved])
+        const n = calibrationNo(saved.brews.at(-1)?.notes ?? '')
+        toast(`${n ? `${n}차 보정이` : '보정 레시피가'} ★ 기준 레시피가 됐어요 · 지난 레시피는 보정 기록에`)
+        return onClose()
+      }
       const mine = copyCalibrated(await listBeans(me), bean, brew, next, rating)
       await saveBeans(me, [mine])
       onClose()   // 같은 BeanDetail이 주소만 바뀌어 다시 그려지므로 창을 먼저 닫음
       location.hash = `#/m/${me}/b/${mine.id}?s=${brew.isIced ? 'iced' : 'hot'}`
-    } catch (e: any) { setErr(`저장하지 못했습니다: ${e.message ?? e}`); setBusy(false) }
+      toast('보정 레시피를 내 원두로 가져왔어요')
+    } catch (e) { setErr(`저장하지 못했습니다: ${friendly(e)}`); setBusy(false) }
   }
   const sub = `${brew.isIced ? 'ICED' : 'HOT'} · ${brew.method}${brew.variant ? ` · ${brew.variant}` : ''} · ${brew.isFavorite ? '★ 기준 레시피' : '최근 기록'}`
 
@@ -146,7 +159,7 @@ export function CalibrateDialog({ uid, me, bean, brew, onClose }: { uid: string;
     return (
       <Sheet title="AI 맛 보정" sub={sub} onClose={onClose}>
         <div className="card">
-          <span className="progress">
+          <span className="progress" role="status">
             <span className="small">{st.chars ? `레시피 고치는 중 ${pct}%` : '피드백 분석 중'} · {sec}초</span>
             <span className={`bar ${st.chars ? '' : 'wait'}`}><i style={{ width: `${pct}%` }} /></span>
           </span>
@@ -160,7 +173,7 @@ export function CalibrateDialog({ uid, me, bean, brew, onClose }: { uid: string;
     const changes = recipeChanges(brew, st.next)
     const note = calibrationNote(st.next.notes)
     return (
-      <Sheet title="AI 맛 보정" sub={sub} busy={busy} onClose={onClose}>
+      <Sheet title="AI 맛 보정" sub={sub} busy={busy} dirty onClose={onClose}>
         <div className="card">
           <h3 className="cardtitle">바뀐 값 <span className="muted">· {st.model}</span></h3>
           {changes.length ? (
@@ -171,7 +184,7 @@ export function CalibrateDialog({ uid, me, bean, brew, onClose }: { uid: string;
         <p className="muted small">{own
           ? <>저장하면 새 레시피가 같은 자리의 ★ 기준 레시피가 되고, 지금 레시피는 {rating ? `평점 ${rating}점으로 ` : ''}기록에 남습니다.</>
           : <>팀원 원두는 바뀌지 않습니다. 가져오면 <b>내 원두</b>에서 이 레시피가 ★ 기준 레시피가 되고(같은 이름 원두가 있으면 거기에 더함), 팀원 레시피는 {rating ? `평점 ${rating}점으로 ` : ''}기록에 남습니다.</>}</p>
-        {err && <p className="error">{err}</p>}
+        {err && <ErrorText text={err} />}
         <div className="sheet-foot end">
           <button onClick={() => setSt({ phase: 'form' })} disabled={busy}>피드백 고치기</button>
           <button className="primary" onClick={() => save(st.next)} disabled={busy}>{busy ? '저장하는 중…' : own ? '저장' : '내 원두로 가져오기'}</button>
@@ -182,7 +195,7 @@ export function CalibrateDialog({ uid, me, bean, brew, onClose }: { uid: string;
 
   const toggle = (p: string) => setFb((s) => ({ ...s, picks: s.picks.includes(p) ? s.picks.filter((x) => x !== p) : [...s.picks, p] }))
   return (
-    <Sheet title="AI 맛 보정" sub={sub} onClose={onClose}>
+    <Sheet title="AI 맛 보정" sub={sub} dirty={fb.picks.length > 0 || !!fb.memo.trim() || !!fb.time.trim()} onClose={onClose}>
       <p className="muted small">이 레시피로 내려 마신 느낌을 고르면 AI가 원인을 짚어 <b>한두 가지만</b> 조금씩 고친 레시피를 만듭니다. 여러 번 고칠수록 이 원두에 맞춰집니다.{!own && <> 팀원 원두라 결과는 미리 보고, 마음에 들면 내 원두로 가져갑니다.</>}</p>
       {TASTE_PRESETS.map(([group, items]) => (
         <fieldset key={group} className="presets">
@@ -192,9 +205,9 @@ export function CalibrateDialog({ uid, me, bean, brew, onClose }: { uid: string;
           </div>
         </fieldset>
       ))}
-      <input placeholder="더 하고 싶은 말 (선택) — 예: 향은 좋은데 끝맛이 텁텁함" value={fb.memo} onChange={(e) => setFb((s) => ({ ...s, memo: e.target.value }))} />
+      <input placeholder="더 하고 싶은 말 (선택) — 예: 끝맛이 텁텁함" value={fb.memo} onChange={(e) => setFb((s) => ({ ...s, memo: e.target.value }))} />
       <div className="inline wrap">
-        <label className="field">실제 추출 시간 <input className="short" placeholder={brew.time || '2:30'} value={fb.time} onChange={(e) => setFb((s) => ({ ...s, time: e.target.value }))} /></label>
+        <label className="field">실제 추출 시간{brew.time && <span className="small">(레시피 {brew.time})</span>} <input className="short" placeholder="예: 2:30" value={fb.time} onChange={(e) => setFb((s) => ({ ...s, time: e.target.value }))} /></label>
         <span className="field">이번 평점
           <span className="rate" role="radiogroup" aria-label="이번 평점">
             {[1, 2, 3, 4, 5].map((n) => (
@@ -204,11 +217,26 @@ export function CalibrateDialog({ uid, me, bean, brew, onClose }: { uid: string;
           </span>
         </span>
       </div>
-      {err && <p className="error">실패했습니다: {err}</p>}
+      {err && <ErrorText text={err} />}
       <div className="sheet-foot">
         {left !== undefined && <span className="muted small">{left === 0 ? `오늘 횟수를 다 썼습니다 · ${aiResetText()}에 다시 채워짐` : <>오늘 남은 횟수 <b>{left}</b> / {AI_DAILY} · AI로 만들기와 같이 씀</>}</span>}
         <button className="primary" disabled={(!fb.picks.length && !fb.memo.trim()) || left === 0} onClick={run}>보정 레시피 만들기</button>
       </div>
     </Sheet>
+  )
+}
+
+/** 오류 문구 + 접힌 '기술 정보'(ai.ts explain이 원문을 '\n기술 정보: ' 뒤에 붙임) — 영어 JSON이 빨간 글씨 14줄로 쏟아지던 것 */
+export function ErrorText({ text }: { text: string }) {
+  const [head, tail] = text.split('\n기술 정보: ')
+  const korean = /[가-힣]/.test(head)   // 한국어로 바꾸지 못한 원문(JSON 파싱 오류 등)은 통째로 '기술 정보'에
+  const msg = korean ? head : '처리하지 못했습니다. 잠시 뒤 다시 시도하고, 계속되면 관리자에게 알려 주세요.', raw = korean ? tail : text
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => { ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [text])   // 창 아래 고정 버튼 줄에 가려지지 않게
+  return (
+    <div ref={ref} className="error">
+      <p>{msg}</p>
+      {raw && <details className="tech"><summary>기술 정보</summary><code>{raw}</code></details>}
+    </div>
   )
 }

@@ -5,10 +5,10 @@ import { BackLink, useLive, useLoad, useTitle } from './App'
 import { Sheet } from './BeanDialogs'
 import { ImportDialog, type ImportResult, openImport, useAi } from './ImportPage'
 import { FlavorDots, RoastBar } from './BeanViews'
-import { getMember, watchBeans } from './firebase'
+import { auth, getMember, watchBeans, watchEquipment } from './firebase'
 import {
-  type Bean, type BeanSort, type Brew, ROAST_LEVELS, countryParts, countryText, finalRatioText, flagged, gramsText, grindParts,
-  ratioText, recipeCards, dripperSiblings, sortBeans,
+  type Bean, type BeanSort, type Brew, type Equipment, GRINDERS, ROAST_LEVELS, countryParts, countryText, finalRatioText, flagged, gramsText,
+  ratioText, recipeCards, dripperSiblings, sortBeans, splitGrind,
 } from './model'
 
 /** 필터 키: all | hot | iced | recipes | single | blend | r:<로스터리> | c:<국가> | l:<배전도> */
@@ -108,6 +108,14 @@ export function Library({ uid, user, facet }: { uid: string; user?: User; facet:
       onDone={(r) => { openImport(false); setDone(r) }} />
   )
   if (own && beans.length === 0) return <>{dialog}<Welcome /></>
+  // 원두 0개인 팀원: 검색·정렬·0으로 찬 분류를 보여 준 뒤 '조건에 맞는 원두가 없습니다'라고 내 잘못처럼 말하던 것
+  if (!own && beans.length === 0) return (
+    <section className="narrow">
+      <BackLink href="#/team">팀원</BackLink>
+      <h2>{title}</h2>
+      <div className="card empty">{data[0]?.name ?? '이 팀원'} 님은 아직 원두를 올리지 않았어요.</div>
+    </section>
+  )
 
   return (
     <div className="library">
@@ -177,6 +185,7 @@ function BeanRows({ uid, beans }: { uid: string; beans: Bean[] }) {
 }
 
 function RecipeList({ uid, beans, servings }: { uid: string; beans: Bean[]; servings: boolean[] }) {
+  const [equipment] = useLive<Equipment>(watchEquipment(auth.currentUser?.uid ?? uid), [])
   const items: [Bean, Brew][] = beans.flatMap((b) => servings.flatMap((iced) => recipeCards(b, iced).map((r) => [b, r] as [Bean, Brew])))
   if (!items.length) return null
   return (
@@ -193,7 +202,7 @@ function RecipeList({ uid, beans, servings }: { uid: string; beans: Bean[]; serv
             <span className="grow">
               <span className={`badge ${r.isIced ? 'iced' : 'hot'}`}>{r.isIced ? 'ICED' : 'HOT'}</span> <b>{b.name}</b>
               <span className="muted small block">{r.method}{r.variant && ` · ${r.variant}`}{others > 0 && ` 외 ${others}`} · {cond}</span>
-              {r.grind && <span className="small block notes">{grindParts(r.grind).join(' · ')}</span>}
+              {r.grind && <span className="small block notes">{splitGrind(r.grind, equipment?.grinders ?? GRINDERS).mine.join(' · ')}</span>}
             </span>
             <span className="chev">›</span>
           </a>

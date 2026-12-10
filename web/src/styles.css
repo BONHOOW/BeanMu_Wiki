@@ -1,7 +1,8 @@
 /* 앱 팔레트 (BeanMuWiki/Theme.swift). ?theme=light|dark 로 강제 가능(main.tsx) */
 :root {
   --canvas: #FAF9F5; --card: #FFFFFF; --tint: #EFE9DE; --line: #E6DFD8; --ink: #141413; --muted: #6C6A64;
-  --brand: #2F6B45; --cta: #3E8A5A; --on-cta: #FFFFFF; --cherry: #D84343; --hot: #E8A55A; --iced: #5DB8A6;
+  /* cta: 흰 글자 대비 6.3:1(#3E8A5A는 4.2:1로 미달, 2026-12-10 UX 진단). danger: 글자용 빨강(cherry 글자는 4.1~4.4:1) */
+  --brand: #2F6B45; --cta: #2F6B45; --on-cta: #FFFFFF; --cherry: #D84343; --danger: #B83232; --hot: #E8A55A; --iced: #5DB8A6;
   --ring: 0 0 0 3px color-mix(in srgb, var(--brand) 35%, transparent);
   --r-s: 8px; --r: 12px; --r-l: 16px; --h: 40px;
   /* 숫자: 앱처럼 둥근 숫자(애플 기기 Safari), 없으면 기본 글꼴 */
@@ -11,13 +12,13 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --canvas: #181715; --card: #252320; --tint: #33302B; --line: #3A3631; --ink: #FAF9F5; --muted: #A09D96;
-    --brand: #6DBB84; --cta: #7FCB96; --on-cta: #141413; --cherry: #E25A5A;
+    --brand: #6DBB84; --cta: #7FCB96; --on-cta: #141413; --cherry: #E25A5A; --danger: #E25A5A;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --canvas: #181715; --card: #252320; --tint: #33302B; --line: #3A3631; --ink: #FAF9F5; --muted: #A09D96;
-  --brand: #6DBB84; --cta: #7FCB96; --on-cta: #141413; --cherry: #E25A5A;
+  --brand: #6DBB84; --cta: #7FCB96; --on-cta: #141413; --cherry: #E25A5A; --danger: #E25A5A;
   color-scheme: dark;
 }
 
@@ -34,7 +35,14 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 h2 { font-size: 24px; line-height: 1.3; letter-spacing: -0.01em; margin: 4px 0 8px; }
 h3.section { font-size: 13px; color: var(--muted); margin: 24px 0 8px; font-weight: 600; }
 .muted { color: var(--muted); } .small { font-size: 13px; } .block { display: block; }
-.error { color: var(--cherry); } .ok { color: var(--brand); }
+.error { color: var(--danger); } .ok { color: var(--brand); }
+.error p { margin: 0; }
+dialog .error { scroll-margin-bottom: 160px; }   /* 고정된 아래 버튼 줄(폰은 버튼+안내 두 줄) 위로 */
+details.tech { margin-top: 6px; font-size: 12px; color: var(--muted); }
+details.tech summary { cursor: pointer; }
+details.tech code { display: block; margin-top: 4px; white-space: pre-wrap; word-break: break-all; }
+/* 화면에는 안 보이고 스크린리더만 읽음 */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 code { font-family: ui-monospace, Menlo, monospace; font-size: 13px; background: var(--tint); padding: 2px 6px; border-radius: 6px; }
 :focus-visible { outline: none; box-shadow: var(--ring); }
 
@@ -53,7 +61,7 @@ button.primary, a.button.primary, label.button.primary { background: var(--cta);
 button.primary:hover, a.button.primary:hover, label.button.primary:hover { background: var(--cta); filter: brightness(1.06); }
 button.link { height: auto; padding: 4px 6px; border: none; background: none; color: var(--brand); font-weight: 500; }
 button.link:hover { background: none; text-decoration: underline; text-underline-offset: 3px; }
-button.link.danger { color: var(--cherry); }
+button.link.danger { color: var(--danger); }
 
 /* ── 입력 ── */
 input, textarea, select {
@@ -113,7 +121,7 @@ a.row:hover { background: color-mix(in srgb, var(--tint) 60%, var(--card)); text
 .row.bean .notes { color: var(--muted); }
 .chev { color: var(--muted); flex: none; }
 .avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--tint); flex: none; object-fit: cover;
-  display: inline-flex; align-items: center; justify-content: center; font-weight: 700; color: var(--muted); }
+  display: inline-flex; align-items: center; justify-content: center; font-weight: 700; color: var(--ink); }
 .inline { display: flex; gap: 8px; align-items: center; }
 .searchbar { display: flex; gap: 8px; margin: 8px 0 4px; }
 .searchbar .seg { margin: 0; flex: none; height: 42px; align-items: center; }
@@ -128,6 +136,9 @@ a.row:hover { background: color-mix(in srgb, var(--tint) 60%, var(--card)); text
 .pill .dot { margin-right: 6px; }
 .dots { display: inline-flex; gap: 4px; margin-right: 8px; vertical-align: -1px; }
 .pill.grind { font-weight: 600; }
+/* 내 그라인더 값: 주전자 앞에서 흘끗 봐도 읽히게 크게 · 숲색 틴트. 나머지는 '다른 그라인더 N'으로 접힘 */
+.pill.grind.mine { font-size: 15px; padding: 3px 12px; background: color-mix(in srgb, var(--brand) 14%, var(--card)); font-family: var(--num); }
+button.link.more-grind { font-size: 13px; padding: 2px 4px; }
 .pill.flow { background: color-mix(in srgb, var(--brand) 16%, transparent); color: var(--brand); font-weight: 600; margin: 0 6px 0 0; }
 .roast { display: inline-flex; align-items: center; gap: 2px; flex: none; }
 .roast i { width: 12px; height: 6px; border-radius: 3px; background: var(--tint); box-shadow: inset 0 0 0 1px rgb(128 128 128 / .22); }
@@ -203,15 +214,18 @@ a.row:hover { background: color-mix(in srgb, var(--tint) 60%, var(--card)); text
 .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .badge { font-size: 11px; font-weight: 800; padding: 2px 9px; border-radius: 999px; color: var(--ink); letter-spacing: .02em; }
 .badge.iced { background: color-mix(in srgb, var(--iced) 25%, transparent); } .badge.hot { background: color-mix(in srgb, var(--hot) 25%, transparent); }
-.star { color: var(--cherry); font-size: 13px; }
-.stars { display: inline-flex; gap: 1px; font-size: 12px; color: var(--line); margin-left: auto; }
+/* ★만 체리, 글자는 잉크 — 체리 글자는 대비 미달이고 앱 토큰 규칙도 '체리는 글자 금지' */
+.star { color: var(--ink); font-size: 13px; font-weight: 600; }
+.star i { color: var(--cherry); font-style: normal; }
+.stars { display: inline-flex; gap: 1px; font-size: 12px; color: color-mix(in srgb, var(--muted) 45%, transparent); margin-left: auto; }
 .stars .on { color: var(--cherry); }
 .stars i { font-style: normal; }
 .cond { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 12px 0 4px; }
 .cond dt { font-size: 12px; color: var(--muted); } .cond dd { margin: 0; font-weight: 700; font-size: 18px; font-family: var(--num); font-variant-numeric: tabular-nums; }
 .steps { list-style: none; padding: 0; margin: 12px 0; }
 .steps li { display: grid; grid-template-columns: 48px 64px 1fr; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line); align-items: baseline; }
-.steps .t { color: var(--muted); font-family: var(--num); font-variant-numeric: tabular-nums; }
+/* 시각은 언제 부을지 — g와 같은 무게로(15px 회색이라 가장 약하게 보이던 것) */
+.steps .t { color: var(--ink); font-weight: 600; font-family: var(--num); font-variant-numeric: tabular-nums; }
 .steps .g { font-weight: 700; font-size: 17px; font-family: var(--num); font-variant-numeric: tabular-nums; }
 .steps .n { min-width: 0; }
 
@@ -238,7 +252,9 @@ button.close:hover { color: var(--ink); }
 .sheet-body .banner { margin: 0; }
 button.sm, label.button.sm { height: 34px; padding: 0 14px; font-size: 14px; }
 /* 창 맨 아래: 남은 횟수(왼쪽) + 주 버튼(오른쪽). 휴대폰 시트에선 버튼이 위·꽉 차게 */
-.sheet-foot { order: 1; /* 오류 문구는 항상 이 줄 위에 */ display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--line); }
+/* 창 아래에 붙어 있음 — 편집 창(내용 1300px)은 저장 버튼이 스크롤 끝에만 있어 처음엔 안 보였음 */
+.sheet-foot { order: 1; /* 오류 문구는 항상 이 줄 위에 */ display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  position: sticky; bottom: 0; z-index: 1; margin: 4px -20px -20px; padding: 14px 20px 20px; background: var(--card); border-top: 1px solid var(--line); }
 .sheet-foot > span { flex: 1; min-width: 0; }
 .sheet-foot.end { justify-content: flex-end; }
 @media (min-width: 760px) { .sheet-foot > .primary:last-child { margin-left: auto; } }
@@ -310,7 +326,6 @@ button.sm, label.button.sm { height: 34px; padding: 0 14px; font-size: 14px; }
   .glossary div { flex-direction: column; gap: 2px; }
   .titlebar:has(.inline) h2 { white-space: nowrap; }   /* '내 원두' 제목 줄만 — 원두 이름은 줄바꿈(긴 이름이 편집·가져오기 버튼을 화면 밖으로 밀던 것) */
   .titlebar .inline button { padding: 0 10px; }
-  .steps li { grid-template-columns: 40px 56px 1fr; }
   h2 { font-size: 22px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -355,7 +370,7 @@ body:has(.aipill) main { padding-bottom: 120px; }
 .field { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
 .field input.short { width: 84px; height: 36px; }
 .rate { display: inline-flex; }
-.rate button { width: 30px; height: 34px; padding: 0; border: none; background: none; color: var(--line); font-size: 20px; }
+.rate button { width: 30px; height: 34px; padding: 0; border: none; background: none; color: color-mix(in srgb, var(--muted) 45%, transparent); font-size: 20px; }
 .rate button.on { color: var(--cherry); }
 .rate button:hover { background: none; color: var(--cherry); }
 .changes { margin: 0; display: grid; gap: 6px; font-size: 14px; }
@@ -364,9 +379,43 @@ body:has(.aipill) main { padding-bottom: 120px; }
 button.calibrate { margin-top: 12px; width: 100%; }
 .card.recipe { scroll-margin-top: 68px; }   /* 보정 기록을 누르면 카드 맨 위로 — 고정 머리줄(56px)에 안 가리게 */
 .history { margin-top: 12px; font-size: 14px; }
-.history summary { cursor: pointer; color: var(--muted); }
+.history summary { cursor: pointer; color: var(--muted); padding: 6px 0; }
 .history ol { list-style: none; padding: 0; margin: 6px 0 0; }
 .history li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .history .link { padding-left: 0; }
 .history .link.on { color: var(--ink); font-weight: 700; }
 @media (max-width: 520px) { .form-grid { grid-template-columns: 1fr; } }
+
+/* 원두 문서 머리: 로스터리·원산지와 배전도를 한 줄에(폰에서 레시피 단계가 첫 화면 안에 들게) */
+.beanmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 6px 0; }
+/* 지난 보정 버전을 볼 때 카드 안 안내(카드 안의 카드가 되지 않게 테두리 없이 틴트만) */
+.past { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; padding: 10px 12px; border-radius: var(--r-s); background: color-mix(in srgb, var(--brand) 9%, var(--card)); }
+.past p { margin: 0; }
+.past .inline { flex-wrap: wrap; margin-top: 2px; }
+/* 화면 켜 두기(폰): 서빙 탭 줄 오른쪽 */
+.tab.awake { margin-left: auto; font-weight: 600; }
+.tab.awake.on, .tab.awake.on:hover { background: color-mix(in srgb, var(--brand) 16%, var(--card)); border-color: var(--brand); color: var(--brand); }
+.card.empty p { margin: 0 0 12px; }
+.card.empty .inline { justify-content: center; flex-wrap: wrap; }
+ul.facts { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+/* 저장·되돌리기·가져오기 뒤 잠깐 뜨는 알림 */
+.toast {
+  position: fixed; z-index: 30; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); max-width: calc(100vw - 32px);
+  padding: 10px 18px; border-radius: 999px; background: var(--ink); color: var(--canvas); font-size: 14px; font-weight: 600; text-align: center;
+  box-shadow: 0 8px 24px rgb(20 20 19 / .22); opacity: 0; transform: translate(-50%, 12px); pointer-events: none; transition: opacity .2s ease-out, transform .2s ease-out;
+}
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
+body:has(.aipill) .toast { bottom: 104px; }
+@media (max-width: 759px) {
+  /* 주전자 옆 폰: 단계 숫자를 크게, 젖은 손으로 누르는 것은 44px */
+  .steps li { grid-template-columns: 52px 68px 1fr; }
+  .steps .t, .steps .g { font-size: 19px; }
+  .tab { height: 44px; }
+  .card.recipe .seg button { height: 44px; }
+  .back, button.link.more, button.link.more-grind { min-height: 44px; }
+  .history summary { padding: 11px 0; }
+  .history .link { min-height: 40px; }
+  .top nav .me { width: 40px; height: 40px; }
+  .sheet-foot { margin-bottom: calc(-1 * max(20px, env(safe-area-inset-bottom))); padding-bottom: max(20px, env(safe-area-inset-bottom)); }
+}
+@media (max-width: 420px) { .steps li { grid-template-columns: 48px 64px 1fr; } }

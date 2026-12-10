@@ -294,6 +294,20 @@ export function calibrationText(bean: Bean, brew: Brew, f: Feedback): string {
 const grinderName = (part: string) => part.replace(/\s+[\d.~–-]+\s*(클릭|step|단계)?\s*(\(추정\))?\s*$/i, '').trim()
 
 /**
+ * 레시피 분쇄 값을 내 그라인더('내 장비') 것과 나머지로 — 카드는 내 값만 크게, 나머지는 접음(2026-12-10 UX 진단: 젖은 손으로
+ * 칩 5개 중 내 것을 찾다 옆 값을 읽음). 내 장비가 그라인더 전부(기본값)거나 맞는 게 없으면 고를 근거가 없어 전부 mine.
+ * 표기가 제각각이라("S5 PRO 6.1" ↔ "타임모어 S5 PRO", "매버릭 85클릭" ↔ "홀츠클로츠 매버릭 1.0") 띄어쓰기 빼고 어느 쪽이든 포함하면 같은 것
+ */
+export function splitGrind(grind: string, myGrinders: string[]): { mine: string[]; others: string[] } {
+  const parts = grindParts(grind)
+  if (myGrinders.length >= GRINDERS.length) return { mine: parts, others: [] }
+  const key = (s: string) => s.replace(/\s+/g, '').toLowerCase()
+  const isMine = (p: string) => { const n = key(grinderName(p)); return !!n && myGrinders.some((g) => key(g).includes(n) || n.includes(key(g))) }
+  const mine = parts.filter(isMine)
+  return mine.length ? { mine, others: parts.filter((p) => !isMine(p)) } : { mine: parts, others: [] }
+}
+
+/**
  * AI 보정 결과를 이전 레시피 자리에 맞춘다: 서빙·드리퍼·변형은 이전 그대로, 그라인더는 이전에 있던 것만
  * (2026-12-03 실측 4건 중 2건이 이전 메모에 적힌 매버릭을 grind에 끼워 넣음 — 지침으로는 안 막혀 코드로)
  */

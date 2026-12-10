@@ -79,7 +79,9 @@ function explain(e: unknown): string {
     if (e.customErrorData?.status === undefined && e.message.includes('Error fetching from')) return 'AI 서버와 연결이 끊겼습니다. 잠시 뒤 다시 시도하거나, 가이드의 ChatGPT 방법으로 만들어 주세요.'
     if ((e.customErrorData?.status ?? 0) >= 500) return 'AI 서버가 지금 붐빕니다. 잠시 뒤 다시 시도하거나, 가이드의 ChatGPT 방법으로 만들어 주세요.'
   }
-  return String((e as Error)?.message ?? e)
+  // 그 밖(400·403 등)은 할 일이 보이는 한국어 + 원문은 접힌 '기술 정보'로(ErrorText) — 원문 URL·JSON이 그대로 보이던 것
+  const status = e instanceof AIError ? e.customErrorData?.status : undefined
+  return `AI 요청이 실패했습니다${status ? ` (HTTP ${status})` : ''}. 사진 수를 줄이거나 잠시 뒤 다시 해 보고, 계속되면 관리자에게 알려 주세요.\n기술 정보: ${String((e as Error)?.message ?? e).slice(0, 400)}`
 }
 
 /** 사진을 JPEG로 줄여 보냄(폰 사진 4~5MB → 수백 KB). 긴 상세페이지 캡처도 글자가 읽히게 넓이 1600·면적 1200만 픽셀까지 */

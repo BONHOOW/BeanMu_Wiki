@@ -84,12 +84,13 @@ export function App() {
           <a href="#/team" className={tab === 'team' ? 'on' : ''}>팀원</a>
           <a href="#/guide" className={tab === 'guide' ? 'on' : ''}>가이드</a>
           {isAdmin && <a href="#/admin" className={tab === 'admin' ? 'on' : ''}>초대</a>}
-          <button className="me" onClick={() => confirm(`${user.email}\n로그아웃할까요?`) && logOut()} title={`${user.email} · 로그아웃`} aria-label="로그아웃">
+          <button className="me" onClick={() => confirm(`${user.email}\n로그아웃할까요?`) && logOut()} title={`${user.email} · 로그아웃`} aria-label={`계정 ${user.email} · 로그아웃`}>
             {user.photoURL ? <img src={user.photoURL} alt="" referrerPolicy="no-referrer" /> : (user.displayName ?? '?').slice(0, 1)}
           </button>
         </nav>
       </header>
       <main><Guard at={location.hash}>{body}</Guard></main>
+      <Toaster />
       {/* 다른 화면이면 홈으로 옮긴 뒤 열기(이동하면 창이 닫히는 규칙보다 뒤에 열어야 함) */}
       <AiPill onOpen={() => {
         if (home) return openImport('ai')
@@ -126,11 +127,36 @@ function NotInvited({ user }: { user: User }) {
   )
 }
 
+/**
+ * Firebase 오류 → 할 일이 보이는 한국어(원문 'FirebaseError: Missing or insufficient permissions'가 그대로 보이던 것, 2026-12-10 UX 진단).
+ * 모르는 오류는 원문 그대로 — 숨기면 제보를 못 받음
+ */
+export function friendly(e: unknown): string {
+  const code = String((e as { code?: string })?.code ?? '')
+  if (code.endsWith('permission-denied')) return '권한이 없습니다. 초대받은 구글 계정으로 로그인했는지 확인해 주세요.'
+  if (code.endsWith('unavailable') || code.endsWith('network-request-failed')) return '서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.'
+  if (code.endsWith('resource-exhausted')) return '오늘 쓸 수 있는 무료 한도를 넘었습니다. 내일 다시 시도해 주세요.'
+  return String((e as Error)?.message ?? e)
+}
+
+/** 저장·되돌리기·가져오기가 끝났다는 짧은 알림(화면 아래, 4초). 화면을 옮겨도 이어서 보임 */
+export const toast = (text: string) => dispatchEvent(new CustomEvent('bmw-toast', { detail: text }))
+function Toaster() {
+  const [text, setText] = useState('')
+  useEffect(() => {
+    let timer = 0
+    const show = (e: Event) => { setText((e as CustomEvent<string>).detail); clearTimeout(timer); timer = window.setTimeout(() => setText(''), 4000) }
+    addEventListener('bmw-toast', show)
+    return () => { removeEventListener('bmw-toast', show); clearTimeout(timer) }
+  }, [])
+  return <div className={`toast ${text ? 'on' : ''}`} role="status" aria-live="polite">{text}</div>
+}
+
 /** 공용: 실시간 구독(onSnapshot) + 에러 표시 */
 export function useLive<T>(subscribe: (next: (v: T) => void, fail: (e: Error) => void) => () => void, deps: unknown[]): [T | undefined, string] {
   const [data, setData] = useState<T>()
   const [err, setErr] = useState('')
-  useEffect(() => { setData(undefined); setErr(''); return subscribe(setData, (e) => setErr(String(e.message ?? e))) }, deps)
+  useEffect(() => { setData(undefined); setErr(''); return subscribe(setData, (e) => setErr(friendly(e))) }, deps)
   return [data, err]
 }
 
@@ -142,7 +168,7 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[]): [T | undefi
   useEffect(() => {
     let live = true
     setErr('')
-    load().then((d) => live && setData(d)).catch((e) => live && setErr(String(e.message ?? e)))
+    load().then((d) => live && setData(d)).catch((e) => live && setErr(friendly(e)))
     return () => { live = false }
   }, [...deps, tick])
   return [data, err, () => setTick((t) => t + 1)]
@@ -161,7 +187,7 @@ const BeanMark = () => (
 export const Logo = ({ big }: { big?: boolean }) => <span className={`logo ${big ? 'big' : ''}`}><BeanMark /><span>빈무위키</span></span>
 
 const initial = (s: string) => s.trim().slice(0, 1).toUpperCase()
-const day = (t?: { seconds: number }) => (t ? new Date(t.seconds * 1000).toLocaleDateString('ko-KR') : null)
+const day = (t?: { seconds?: number }) => (typeof t?.seconds === 'number' ? new Date(t.seconds * 1000).toLocaleDateString('ko-KR') : null)   // 콘솔에서 넣은 값엔 seconds가 없을 수 있음('Invalid Date' 초대)
 
 function Members({ me }: { me: string }) {
   useTitle('팀원')

@@ -4,7 +4,7 @@ import {
   DEFAULT_EQUIPMENT, DRIPPERS, MAX_DRIPPERS, alignImport, canonicalMethod, dripperSiblings, equipmentOf, finalRatioText, flowSplit,
   grindParts, memoHtml, mergeImport, mergeSnapshot, parseImport, parseSnapshot, recipeCards, secondsFrom, sortBeans,
   applyCalibration, beanOf, calibrationNote, calibrationText, copyBean, copyCalibrated, fitCalibration, recipeChanges, safePhoto, sharedRecipes,
-  type Bean, historyLabel, restoreBrew, slotHistory,
+  type Bean, historyLabel, restoreBrew, slotHistory, splitGrind, GRINDERS,
 } from './model'
 import { FLAVORS, flavorColor, flavorName } from './flavors'
 
@@ -372,5 +372,18 @@ describe('보정 기록·되돌리기', () => {
     const b1 = applyCalibration(bean, old, ai('**보정 1차**'), null)
     const log = { ...starred(b1)[0], uuid: 'LOG', isFavorite: false, notes: '', date: '2099-01-01T00:00:00.000Z' }   // 앱 '추출 끝'(notes 복사 안 함)
     expect(slot({ ...b1, brews: [...b1.brews, log] }).map(historyLabel)).toEqual(['보정 전', '1차 보정', '기록'])
+  })
+})
+
+describe('내 그라인더 값 먼저(splitGrind)', () => {
+  const grind = '타임모어 C3S 13클릭 · S5 PRO 6.1 · 코만단테 C40 23클릭 · 홀츠클로츠 E80 33 Step · 매버릭 85클릭'
+  it('picks my grinders across spellings and keeps the rest in order', () => {
+    expect(splitGrind(grind, ['타임모어 S5 PRO', '홀츠클로츠 매버릭 1.0'])).toEqual({
+      mine: ['S5 PRO 6.1', '매버릭 85클릭'], others: ['타임모어 C3S 13클릭', '코만단테 C40 23클릭', '홀츠클로츠 E80 33 Step'] })
+    expect(splitGrind(grind, ['타임모어 C3S']).mine).toEqual(['타임모어 C3S 13클릭'])
+  })
+  it('shows everything when equipment is the default (all grinders) or nothing matches', () => {
+    expect(splitGrind(grind, GRINDERS)).toEqual({ mine: grindParts(grind), others: [] })
+    expect(splitGrind('코만단테 C40 23클릭', ['타임모어 C3S'])).toEqual({ mine: ['코만단테 C40 23클릭'], others: [] })
   })
 })

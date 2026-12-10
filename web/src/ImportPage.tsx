@@ -1,12 +1,16 @@
 import type { User } from 'firebase/auth'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useLive } from './App'
+import { ErrorText } from './BeanDialogs'
 import { aiResetText, countAiUse, saveBeans, saveEquipment, watchAiUsage, watchEquipment } from './firebase'
 import {
   type Bean, DRIPPERS, type Equipment, GRINDERS, type ImportResult as Parsed, MAX_DRIPPERS, alignImport, isUnidentified, mergeImport, mergeSnapshot, parseImport, parseSnapshot,
 } from './model'
 
 export interface ImportResult { text: string; href?: string }
+
+/** 터치 기기(폰·태블릿): ⌘V·끌어다 놓기 안내 대신 길게 눌러 붙여넣기·파일 선택으로 */
+const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
 
 // 무료 하루 한도(팀 공용). 실제로 답하는 건 거의 3.5 Flash-Lite(500회) — Flash 둘(각 20회)은 혼잡으로 자주 실패해 빼고 셈.
 // 앱이 센 횟수라 실패한 시도(Google은 셈)는 빠짐 → 실제 남은 양보다 조금 많게 보일 수 있음
@@ -67,7 +71,7 @@ function Progress({ job }: { job: AiJob }) {
   const sec = useSeconds(job.started)
   const pct = Math.min(99, Math.round((job.chars / expectedChars(job.input)) * 100))
   return (
-    <span className="progress">
+    <span className="progress" role="status">
       <span className="small">{job.chars ? `레시피 쓰는 중 ${pct}%` : '원두 조사·설계 중'} · {sec}초</span>
       <span className={`bar ${job.chars ? '' : 'wait'}`}><i style={{ width: `${pct}%` }} /></span>
     </span>
@@ -157,7 +161,7 @@ export function ImportDialog({ sheet, user, beans, onClose, onDone }: {
           <>
             <p className="muted small">빈무위키 앱 › 설정 › JSON 백업 › 내보내기…로 만든 .json으로 앱에 있는 원두를 한 번에 옮깁니다. 같은 원두·기록은 더 최근에 고친 쪽이 남습니다.</p>
             <div className="drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && !busy) importFile(f) }}>
-              <span className="muted small">백업 파일(.json)을 끌어다 놓거나</span>
+              <span className="muted small">{touch ? '백업 파일(.json)을 골라 주세요' : '백업 파일(.json)을 끌어다 놓거나'}</span>
               <label className={`button sm ${busy ? 'disabled' : ''}`}>
                 {busy ? '올리는 중…' : '파일 선택'}
                 <input type="file" accept="application/json,.json" hidden disabled={busy}
@@ -166,7 +170,7 @@ export function ImportDialog({ sheet, user, beans, onClose, onDone }: {
             </div>
           </>
         )}
-        {err && <p className="error">{err}</p>}
+        {err && <ErrorText text={err} />}
       </div>
     </dialog>
   )
@@ -243,7 +247,7 @@ function AiTab({ uid, busy, save }: { uid: string; busy: boolean; save: (imp: Pa
       <div className="drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); addPhotos(e.dataTransfer.files) }}>
         {/* 붙여넣기 칸: 내용은 항상 비워 둠(글자 입력 막음). 휴대폰에서 길게 눌러 '붙여넣기' 메뉴를 띄우는 용도 */}
         <div className="dropzone" contentEditable suppressContentEditableWarning inputMode="none" role="textbox" aria-label="사진 붙여넣기"
-          data-placeholder="봉투·상세페이지 사진을 붙여넣거나(⌘V · 길게 눌러 붙여넣기) 끌어다 놓기"
+          data-placeholder={touch ? '봉투·상세페이지 사진을 길게 눌러 붙여넣거나 아래 사진 선택' : '봉투·상세페이지 사진을 붙여넣거나(⌘V) 끌어다 놓기'}
           onKeyDown={(e) => { if (!e.metaKey && !e.ctrlKey && e.key !== 'Tab') e.preventDefault() }}
           onInput={(e) => { e.currentTarget.textContent = '' }} />
         <div className="thumbs">
@@ -261,7 +265,7 @@ function AiTab({ uid, busy, save }: { uid: string; busy: boolean; save: (imp: Pa
       </div>
       <input placeholder="요청 (선택) — 예: 아이스만" value={note} onChange={(e) => setNote(e.target.value)} aria-label="원두 이름·요청" />
       {equipment && <EquipmentPicker value={equipment} onChange={(e) => { saveEquipment(uid, e).catch(() => {}) }} />}
-      {job?.error && <p className="error">실패했습니다: {job.error}</p>}
+      {job?.error && <ErrorText text={job.error} />}
       <div className="sheet-foot">
         {left !== undefined && (
           <span className="muted small">
