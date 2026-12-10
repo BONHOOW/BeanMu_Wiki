@@ -3,13 +3,13 @@
   <channel>
     <title>BeanMuWiki</title>
     <item>
-      <title>버전 0.9.12</title>
-      <pubDate>Thu, 10 Dec 2026 08:20:45 +0000</pubDate>
-      <sparkle:version>27</sparkle:version>
-      <sparkle:shortVersionString>0.9.12</sparkle:shortVersionString>
+      <title>버전 0.9.13</title>
+      <pubDate>Thu, 10 Dec 2026 08:30:10 +0000</pubDate>
+      <sparkle:version>28</sparkle:version>
+      <sparkle:shortVersionString>0.9.13</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0.0</sparkle:minimumSystemVersion>
-      <description><![CDATA[<p>피드백 남기기(설정), 업데이트 공지 창, 설정의 내 장비(레시피 카드에 내 그라인더 먼저), AI로 만들기는 요청마다 장비 선택</p>]]></description>
-      <enclosure url="https://github.com/BONHOOW/BeanMu_Wiki/releases/download/v0.9.12/BeanMuWiki-0.9.12.dmg" sparkle:edSignature="P3Vs6Tz75VeY886tBX+zs4CO1qsQ0U2vnIDzTyYSG7cIRt7ws+hSrwxbENpvSBUGGK4Cwrj+F90c/pMbZ121Cg==" length="4921565" type="application/octet-stream"/>
+      <description><![CDATA[<p>업데이트 공지를 소제목·항목으로 읽기 쉽게</p>]]></description>
+      <enclosure url="https://github.com/BONHOOW/BeanMu_Wiki/releases/download/v0.9.13/BeanMuWiki-0.9.13.dmg" sparkle:edSignature="gIJdp+2lTqtQYJ2LF/0/uvuoB0VpzY4CuE0TJhp8KG5vmBLUFS/V4+I2+5AzVFt2mj8hgmW5bjci6fRPcJOZDg==" length="4982082" type="application/octet-stream"/>
     </item>
   </channel>
 </rss>
