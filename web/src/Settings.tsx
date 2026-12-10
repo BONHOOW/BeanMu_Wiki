@@ -1,0 +1,75 @@
+// 설정(계정 단위) — 내 장비 · 업데이트 소식 · 계정. 그리고 새 소식이 있으면 들어올 때 한 번 띄우는 '새로워진 점' 창
+import type { User } from 'firebase/auth'
+import { useEffect, useState } from 'react'
+import { friendly, toast, useLive, useLoad, useTitle } from './App'
+import { Sheet } from './BeanDialogs'
+import { logOut, saveEquipment, watchEquipment } from './firebase'
+import { EquipmentPicker, useAi } from './ImportPage'
+import { type Equipment, type Notice, memoHtml, noticesToShow } from './model'
+
+/** web/public/notices.json(앱도 같은 파일). 못 받으면 소식 없음 */
+export async function loadNotices(): Promise<Notice[]> {
+  try {
+    const r = await fetch('/notices.json', { cache: 'no-cache' })
+    const j = r.ok ? await r.json() : null
+    return Array.isArray(j?.notices) ? j.notices.filter((n: Notice) => n && typeof n.id === 'string' && typeof n.title === 'string') : []
+  } catch { return [] }
+}
+
+const SEEN = 'bmw.noticeSeen'
+const readSeen = (): string[] | null => { try { const v = localStorage.getItem(SEEN); return v ? JSON.parse(v) : null } catch { return null } }
+const writeSeen = (ids: string[]) => { try { localStorage.setItem(SEEN, JSON.stringify(ids)) } catch { /* 사생활 보호 모드: 다음에 또 보임 */ } }
+
+function NoticeItem({ n }: { n: Notice }) {
+  return (
+    <article className="notice">
+      <h3>{n.title} <span className="muted small">{n.date}</span></h3>
+      <div className="memo" dangerouslySetInnerHTML={{ __html: memoHtml(n.body) }} />
+    </article>
+  )
+}
+
+/** 들어올 때 안 본 소식이 있으면 한 번 — AI 창이 떠 있으면 겹치지 않게 그 뒤로 미룸 */
+export function NoticeModal() {
+  const [all, setAll] = useState<Notice[]>([])
+  const [show, setShow] = useState<Notice[]>([])
+  const aiOpen = useAi((s) => s.open)
+  useEffect(() => { loadNotices().then((ns) => { setAll(ns); setShow(noticesToShow(ns, readSeen())) }) }, [])
+  if (!show.length || aiOpen) return null
+  const close = () => { writeSeen([...new Set([...(readSeen() ?? []), ...all.map((n) => n.id)])]); setShow([]) }
+  return (
+    <Sheet title="새로워진 점" onClose={close}>
+      {show.map((n) => <NoticeItem key={n.id} n={n} />)}
+      <div className="sheet-foot end"><button className="primary" onClick={close}>확인</button></div>
+    </Sheet>
+  )
+}
+
+export function Settings({ user }: { user: User }) {
+  useTitle('설정')
+  const [equipment] = useLive<Equipment>(watchEquipment(user.uid), [user.uid])
+  const [notices] = useLoad(loadNotices, [])
+  const save = (e: Equipment) => saveEquipment(user.uid, e).then(() => toast('내 장비를 저장했어요')).catch((er) => alert(`저장하지 못했습니다: ${friendly(er)}`))
+  return (
+    <section className="narrow settings">
+      <h2>설정</h2>
+      <div className="card">
+        <h3 className="cardtitle">내 장비</h3>
+        <p className="muted small">레시피 카드에 <b>내 그라인더 값을 먼저</b> 크게 보여 주고(나머지는 접힘), AI로 만들기의 기본 선택이 됩니다. 그라인더를 모두 켜 두면 전부 보입니다. 빈무위키 앱과 같은 설정입니다.</p>
+        {equipment ? <EquipmentPicker value={equipment} onChange={save} open /> : <p className="muted">불러오는 중…</p>}
+      </div>
+      <div className="card">
+        <h3 className="cardtitle">업데이트 소식</h3>
+        {notices === undefined ? <p className="muted small">불러오는 중…</p>
+          : notices.length ? notices.map((n) => <NoticeItem key={n.id} n={n} />) : <p className="muted small">아직 소식이 없어요.</p>}
+      </div>
+      <div className="card">
+        <h3 className="cardtitle">계정</h3>
+        <div className="titlebar">
+          <span>{user.email}</span>
+          <button onClick={() => confirm('로그아웃할까요?') && logOut()}>로그아웃</button>
+        </div>
+      </div>
+    </section>
+  )
+}

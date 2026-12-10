@@ -488,3 +488,14 @@ export function memoHtml(text: string): string {
   const esc = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
   return esc.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
 }
+
+/** 업데이트 공지(web/public/notices.json, 웹·앱 공용). 최신이 앞. minBuild는 앱 전용(그 빌드부터 보임) */
+export interface Notice { id: string; date: string; title: string; body: string; minBuild?: number }
+
+/**
+ * 띄울 공지 — seen(본 id들)이 없으면(처음 쓰는 브라우저) 가장 새 것 하나만(새로 온 사람에게 지난 소식이 쌓이지 않게),
+ * 있으면 안 본 것 최대 3개. 닫으면 지금 있는 공지 전부를 본 것으로. 앱 Notices와 같은 규칙
+ */
+export function noticesToShow(notices: Notice[], seen: string[] | null): Notice[] {
+  return seen === null ? notices.slice(0, 1) : notices.filter((n) => !seen.includes(n.id)).slice(0, 3)
+}

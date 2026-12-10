@@ -3,6 +3,7 @@ import { Component, type ReactNode, useEffect, useState } from 'react'
 import { BeanDetail } from './BeanViews'
 import { ADMIN_EMAIL, addInvite, auth, isInvited, listInvites, listMembers, logOut, removeInvite, signIn, touchMember, type Member } from './firebase'
 import { Guide } from './Guide'
+import { NoticeModal, Settings } from './Settings'
 import { AiPill, openImport } from './ImportPage'
 import { Library } from './Library'
 
@@ -71,6 +72,7 @@ export function App() {
   if (page === 'team') body = <Members me={user.uid} />
   else if (page === 'admin' && isAdmin) body = <Invites />
   else if (page === 'guide') body = <Guide />
+  else if (page === 'settings') body = <Settings user={user} />
   else if (page === 'm' && a && c) body = <BeanDetail uid={a} me={user.uid} beanId={c} own={own} serving={q.get('s')} />
   else if (page === 'm' && a && !own) body = <Library uid={a} facet={q.get('f') ?? 'all'} />
   else { home = true; body = <Library uid={user.uid} user={user} facet={q.get('f') ?? 'all'} /> }
@@ -84,13 +86,15 @@ export function App() {
           <a href="#/team" className={tab === 'team' ? 'on' : ''}>팀원</a>
           <a href="#/guide" className={tab === 'guide' ? 'on' : ''}>가이드</a>
           {isAdmin && <a href="#/admin" className={tab === 'admin' ? 'on' : ''}>초대</a>}
-          <button className="me" onClick={() => confirm(`${user.email}\n로그아웃할까요?`) && logOut()} title={`${user.email} · 로그아웃`} aria-label={`계정 ${user.email} · 로그아웃`}>
-            {user.photoURL ? <img src={user.photoURL} alt="" referrerPolicy="no-referrer" /> : (user.displayName ?? '?').slice(0, 1)}
-          </button>
+          {/* 계정 버튼 → 설정(내 장비·업데이트 소식·로그아웃). 눌러서 바로 로그아웃 확인이 뜨던 것 */}
+          <a href="#/settings" className={`me ${tab === 'settings' ? 'on' : ''}`} title={`${user.email} · 설정`} aria-label={`설정 · ${user.email}`}>
+            {user.photoURL ? <img src={user.photoURL} alt="" referrerPolicy="no-referrer" /> : (user.displayName ?? user.email ?? '?').slice(0, 1).toUpperCase()}
+          </a>
         </nav>
       </header>
       <main><Guard at={location.hash}>{body}</Guard></main>
       <Toaster />
+      <NoticeModal />
       {/* 다른 화면이면 홈으로 옮긴 뒤 열기(이동하면 창이 닫히는 규칙보다 뒤에 열어야 함) */}
       <AiPill onOpen={() => {
         if (home) return openImport('ai')

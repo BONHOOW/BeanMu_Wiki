@@ -88,7 +88,8 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: .8; }
 .top nav a { padding: 6px 12px; border-radius: var(--r-s); color: var(--muted); font-weight: 500; }
 .top nav a:hover { color: var(--ink); text-decoration: none; background: var(--tint); }
 .top nav a.on { background: var(--tint); color: var(--ink); font-weight: 600; }
-.top nav .me { width: 32px; height: 32px; padding: 0; border-radius: 50%; overflow: hidden; margin-left: 6px; background: var(--tint); }
+.top nav .me { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border-radius: 50%; overflow: hidden; margin-left: 6px; background: var(--tint); color: var(--ink); font-weight: 700; }
+.top nav .me.on { box-shadow: 0 0 0 2px var(--brand); }
 .top nav .me img { width: 100%; height: 100%; object-fit: cover; }
 
 /* ── 레이아웃 ── */
@@ -419,3 +420,9 @@ body:has(.aipill) .toast { bottom: 104px; }
   .sheet-foot { margin-bottom: calc(-1 * max(20px, env(safe-area-inset-bottom))); padding-bottom: max(20px, env(safe-area-inset-bottom)); }
 }
 @media (max-width: 420px) { .steps li { grid-template-columns: 48px 64px 1fr; } }
+
+/* 설정 · 업데이트 소식 */
+.settings .equip { border: none; padding: 0; }
+.settings .equip summary { display: none; }   /* 설정에선 늘 펼침 — 접는 머리줄 없이 칩만 */
+.notice + .notice { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.notice h3 { margin: 0 0 6px; font-size: 16px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }

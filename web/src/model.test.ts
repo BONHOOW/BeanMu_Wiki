@@ -4,7 +4,7 @@ import {
   DEFAULT_EQUIPMENT, DRIPPERS, MAX_DRIPPERS, alignImport, canonicalMethod, dripperSiblings, equipmentOf, finalRatioText, flowSplit,
   grindParts, memoHtml, mergeImport, mergeSnapshot, parseImport, parseSnapshot, recipeCards, secondsFrom, sortBeans,
   applyCalibration, beanOf, calibrationNote, calibrationText, copyBean, copyCalibrated, fitCalibration, recipeChanges, safePhoto, sharedRecipes,
-  type Bean, historyLabel, restoreBrew, slotHistory, splitGrind, GRINDERS,
+  type Bean, historyLabel, restoreBrew, slotHistory, splitGrind, GRINDERS, noticesToShow, type Notice,
 } from './model'
 import { FLAVORS, flavorColor, flavorName } from './flavors'
 
@@ -385,5 +385,16 @@ describe('내 그라인더 값 먼저(splitGrind)', () => {
   it('shows everything when equipment is the default (all grinders) or nothing matches', () => {
     expect(splitGrind(grind, GRINDERS)).toEqual({ mine: grindParts(grind), others: [] })
     expect(splitGrind('코만단테 C40 23클릭', ['타임모어 C3S'])).toEqual({ mine: ['코만단테 C40 23클릭'], others: [] })
+  })
+})
+
+describe('업데이트 공지(noticesToShow)', () => {
+  const n = (id: string): Notice => ({ id, date: '2026-12-10', title: id, body: '' })
+  const all = [n('c'), n('b'), n('a')]   // 최신이 앞
+  it('shows only the newest on a first visit, then only unseen ones (max 3)', () => {
+    expect(noticesToShow(all, null).map((x) => x.id)).toEqual(['c'])
+    expect(noticesToShow(all, ['a', 'b', 'c'])).toEqual([])
+    expect(noticesToShow([n('d'), ...all], ['a', 'b', 'c']).map((x) => x.id)).toEqual(['d'])
+    expect(noticesToShow([n('g'), n('f'), n('e'), n('d')], []).map((x) => x.id)).toEqual(['g', 'f', 'e'])
   })
 })

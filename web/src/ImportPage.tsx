@@ -2,7 +2,7 @@ import type { User } from 'firebase/auth'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useLive } from './App'
 import { ErrorText } from './BeanDialogs'
-import { aiResetText, countAiUse, saveBeans, saveEquipment, watchAiUsage, watchEquipment } from './firebase'
+import { aiResetText, countAiUse, saveBeans, watchAiUsage, watchEquipment } from './firebase'
 import {
   type Bean, DRIPPERS, type Equipment, GRINDERS, type ImportResult as Parsed, MAX_DRIPPERS, alignImport, isUnidentified, mergeImport, mergeSnapshot, parseImport, parseSnapshot,
 } from './model'
@@ -180,7 +180,11 @@ export function ImportDialog({ sheet, user, beans, onClose, onDone }: {
 function AiTab({ uid, busy, save }: { uid: string; busy: boolean; save: (imp: Parsed) => void }) {
   const job = useAi((s) => s.job)
   const [used] = useLive<number>(watchAiUsage, [])
-  const [equipment] = useLive<Equipment>(watchEquipment(uid), [uid])
+  const [account] = useLive<Equipment>(watchEquipment(uid), [uid])
+  // 이번 요청 장비: 계정 기본값(설정 › 내 장비)에서 한 번만 복사하고 계정엔 저장하지 않음 — 요청에서 고른 그라인더는 레시피에 다 적힘.
+  // 한 번만: 회원 문서가 원두 수·시각으로 자주 바뀌어(onSnapshot) 매번 복사하면 고르던 게 지워짐
+  const [equipment, setEquipment] = useState<Equipment | undefined>(job?.input.equipment)
+  useEffect(() => { if (!equipment && account) setEquipment(account) }, [account, equipment])
   const [url, setUrl] = useState(job?.input.url ?? '')
   const [note, setNote] = useState(job?.input.note ?? '')
   const [photos, setPhotos] = useState<File[]>(job?.input.photos ?? [])
@@ -241,7 +245,7 @@ function AiTab({ uid, busy, save }: { uid: string; busy: boolean; save: (imp: Pa
 
   return (
     <>
-      <p className="muted small">판매 페이지 링크나 원두 봉투·상세페이지 사진을 넣으면 AI가 원두를 조사해 <b>내 장비</b>의 드리퍼마다 ICED·HOT 레시피를 만듭니다. <b>둘 다 넣으면 가장 정확합니다.</b></p>
+      <p className="muted small">판매 페이지 링크나 원두 봉투·상세페이지 사진을 넣으면 AI가 원두를 조사해 <b>이번 요청 장비</b>의 드리퍼마다 ICED·HOT 레시피를 만듭니다. <b>둘 다 넣으면 가장 정확합니다.</b></p>
       <input type="url" inputMode="url" placeholder="판매 페이지 링크 (https://…)" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="판매 페이지 링크" />
       {/* 점선 상자 하나에 붙여넣기 칸·사진·선택 버튼. 붙여넣기 칸 안엔 아무것도 넣지 않음(contentEditable이라 비워 두는 처리와 placeholder가 깨짐) */}
       <div className="drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); addPhotos(e.dataTransfer.files) }}>
@@ -264,7 +268,7 @@ function AiTab({ uid, busy, save }: { uid: string; busy: boolean; save: (imp: Pa
         </div>
       </div>
       <input placeholder="요청 (선택) — 예: 아이스만" value={note} onChange={(e) => setNote(e.target.value)} aria-label="원두 이름·요청" />
-      {equipment && <EquipmentPicker value={equipment} onChange={(e) => { saveEquipment(uid, e).catch(() => {}) }} />}
+      {equipment && <EquipmentPicker value={equipment} onChange={setEquipment} request />}
       {job?.error && <ErrorText text={job.error} />}
       <div className="sheet-foot">
         {left !== undefined && (
@@ -279,9 +283,9 @@ function AiTab({ uid, busy, save }: { uid: string; busy: boolean; save: (imp: Pa
   )
 }
 
-/** 내 장비 — 계정에 저장되어 다음에도 그대로. 드리퍼는 MAX_DRIPPERS개까지, 둘 다 하나 이상.
+/** 장비 칩 — 설정의 '내 장비'(계정 기본값)와 AI 창의 '이번 요청 장비'(request, 저장 안 함)가 같이 씀. 드리퍼는 MAX_DRIPPERS개까지, 둘 다 하나 이상.
  *  체크박스는 그대로 두고 CSS로 칩 모양(.checks) — 키보드·스크린리더 동작 유지 */
-function EquipmentPicker({ value, onChange }: { value: Equipment; onChange: (e: Equipment) => void }) {
+export function EquipmentPicker({ value, onChange, request, open }: { value: Equipment; onChange: (e: Equipment) => void; request?: boolean; open?: boolean }) {
   const group = (key: keyof Equipment, title: string, hint: string, all: string[], max = all.length) => (
     <fieldset>
       <legend><b>{title}</b> <span className="muted">{hint}</span></legend>
@@ -300,10 +304,11 @@ function EquipmentPicker({ value, onChange }: { value: Equipment; onChange: (e: 
     </fieldset>
   )
   return (
-    <details className="equip">
-      <summary>내 장비<span className="muted">{value.drippers.join(' · ')} · 그라인더 {value.grinders.length}대</span></summary>
+    <details className="equip" open={open}>
+      <summary>{request ? '이번 요청 장비' : '내 장비'}<span className="muted">{value.drippers.join(' · ')} · 그라인더 {value.grinders.length}대</span></summary>
+      {request && <p className="muted small">이번 요청에만 쓰고 저장하지 않습니다. 고른 그라인더 값은 레시피에 모두 적힙니다. 기본값은 <a href="#/settings">설정</a>에서.</p>}
       {group('drippers', '드리퍼', `${value.drippers.length}/${MAX_DRIPPERS} · 드리퍼마다 ICED·HOT 1개씩`, DRIPPERS, MAX_DRIPPERS)}
-      {group('grinders', '그라인더', '레시피에 고른 것만 적힘', GRINDERS)}
+      {group('grinders', '그라인더', request ? '고른 것은 레시피에 모두 적힘' : '레시피 카드에 이 값을 먼저 보여 줌', GRINDERS)}
     </details>
   )
 }
