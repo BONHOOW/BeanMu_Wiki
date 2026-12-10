@@ -490,7 +490,12 @@ export function memoHtml(text: string): string {
 }
 
 /** 업데이트 공지(web/public/notices.json, 웹·앱 공용). 최신이 앞. minBuild는 앱 전용(그 빌드부터 보임) */
-export interface Notice { id: string; date: string; title: string; body: string; minBuild?: number }
+export interface Notice {
+  id: string; date?: string; title: string; minBuild?: number
+  /** 구조화된 공지 — 요약 한 줄 · 소제목별 항목(이름·설명·어디서) · 맨 아래 안내. 없으면 body(예전 형식: **굵게**·줄바꿈만) */
+  summary?: string; sections?: { title: string; items: { title: string; text?: string; path?: string }[] }[]; note?: string
+  body?: string
+}
 
 /**
  * 띄울 공지 — seen(본 id들)이 없으면(처음 쓰는 브라우저) 가장 새 것 하나만(새로 온 사람에게 지난 소식이 쌓이지 않게),

@@ -20,11 +20,33 @@ const SEEN = 'bmw.noticeSeen'
 const readSeen = (): string[] | null => { try { const v = localStorage.getItem(SEEN); return v ? JSON.parse(v) : null } catch { return null } }
 const writeSeen = (ids: string[]) => { try { localStorage.setItem(SEEN, JSON.stringify(ids)) } catch { /* 사생활 보호 모드: 다음에 또 보임 */ } }
 
+/** "2026-12-10" → "12월 10일" */
+const dateLabel = (d?: string) => { const p = d?.split('-').map(Number); return p?.length === 3 && p.every((x) => x > 0) ? `${p[1]}월 ${p[2]}일` : d }
+
+/** 공지 한 건: 날짜·큰 제목·요약 → 소제목마다 카드(항목 이름 굵게·설명·어디서) → 안내. 글 한 덩어리라 읽기 어렵다는 피드백(2026-12-10) */
 export function NoticeItem({ n }: { n: Notice }) {
   return (
     <article className="notice">
-      <h3>{n.title} <span className="muted small">{n.date}</span></h3>
-      <div className="memo" dangerouslySetInnerHTML={{ __html: memoHtml(n.body) }} />
+      <header>
+        {n.date && <span className="notice-date">{dateLabel(n.date)}</span>}
+        <h3>{n.title}</h3>
+        {n.summary && <p className="muted">{n.summary}</p>}
+      </header>
+      {n.sections?.length ? n.sections.map((s) => (
+        <section key={s.title}>
+          <h4>{s.title}</h4>
+          <ul className="notice-items">
+            {s.items.map((it) => (
+              <li key={it.title}>
+                <b>{it.title}</b>
+                {it.text && <p dangerouslySetInnerHTML={{ __html: memoHtml(it.text) }} />}
+                {it.path && <span className="path">↳ {it.path}</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )) : n.body && <div className="memo" dangerouslySetInnerHTML={{ __html: memoHtml(n.body) }} />}
+      {n.note && <p className="notice-note" dangerouslySetInnerHTML={{ __html: memoHtml(n.note) }} />}
     </article>
   )
 }

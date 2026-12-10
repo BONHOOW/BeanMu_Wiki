@@ -15,6 +15,16 @@ struct ModelTests {
         #expect(ConditionStrip.balanced(count: 0, maxColumns: 4) == (0, 0))
     }
 
+    /// 구조화된 공지(소제목·항목·어디서·안내)를 읽고, 예전 형식(body만)도 그대로 읽는다 — web/public/notices.json과 같은 모양
+    @Test func noticeStructuredParse() {
+        let json = #"{"notices":[{"id":"n2","date":"2026-12-10","title":"제목","summary":"요약","sections":[{"title":"새로 생긴 것","items":[{"title":"피드백 탭","text":"남겨 주세요","path":"웹 › 피드백"},{"title":"공지 탭"}]}],"note":"안내","body":"예전 앱용","minBuild":27},{"id":"n1","title":"예전","body":"**굵게**"}]}"#
+        let feed = Notices.parse(Data(json.utf8))
+        #expect(feed.count == 2)
+        #expect(feed[0].sections?.first?.items.map(\.title) == ["피드백 탭", "공지 탭"] && feed[0].sections?.first?.items.first?.path == "웹 › 피드백")
+        #expect(feed[0].summary == "요약" && feed[0].note == "안내" && feed[0].dateLabel == "12월 10일" && feed[0].minBuild == 27)
+        #expect(feed[1].sections == nil && feed[1].body == "**굵게**" && feed[1].dateLabel == nil)
+    }
+
     /// 업데이트 공지 '봤음' 규칙(웹 noticesToShow와 같음) + 앱 전용 minBuild
     @Test func noticeSeenRules() {
         let n = { (id: String, min: Int?) in Notice(id: id, title: id, minBuild: min) }

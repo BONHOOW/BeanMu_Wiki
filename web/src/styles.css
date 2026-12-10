@@ -424,8 +424,22 @@ body:has(.aipill) .toast { bottom: 104px; }
 /* 설정 · 업데이트 소식 */
 .settings .equip { border: none; padding: 0; }
 .settings .equip summary { display: none; }   /* 설정에선 늘 펼침 — 접는 머리줄 없이 칩만 */
-.notice + .notice { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
-.notice h3 { margin: 0 0 6px; font-size: 16px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+/* 공지: 날짜·큰 제목·요약 → 소제목 + 항목 카드(이름·설명·어디서) → 안내 상자 */
+.notice { display: flex; flex-direction: column; gap: 20px; }
+.notice + .notice { margin-top: 28px; padding-top: 28px; border-top: 1px solid var(--line); }
+.notice header { display: flex; flex-direction: column; gap: 4px; }
+.notice-date { font-size: 13px; font-weight: 600; color: var(--brand); }
+.notice h3 { margin: 0; font-size: 21px; line-height: 1.35; letter-spacing: -0.01em; text-wrap: balance; }
+.notice header p { margin: 2px 0 0; }
+.notice h4 { margin: 0 0 8px; font-size: 15px; }
+.notice-items { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); }
+.notice-items li { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; }
+.notice-items li + li { border-top: 1px solid var(--line); }
+.notice-items p { margin: 0; font-size: 14px; color: color-mix(in srgb, var(--ink) 80%, var(--card)); }
+.notice-items .path { font-size: 12.5px; font-weight: 600; color: var(--brand); }
+.notice-note { margin: 0; padding: 10px 14px; border-radius: var(--r-s); background: var(--tint); font-size: 13.5px; }
+/* 창·공지 탭 카드 안에서는 바깥이 이미 카드 — 항목 상자는 캔버스색으로 한 단계만 */
+.card .notice-items, dialog .notice-items { background: var(--canvas); }
 
 /* 피드백 게시판 */
 .inline.end { justify-content: flex-end; margin-top: 8px; }

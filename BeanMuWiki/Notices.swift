@@ -10,6 +10,17 @@ import AppKit
 struct Notice: Decodable, Identifiable, Equatable {
     let id: String, title: String
     var date: String?, body: String?, minBuild: Int?
+    /// 구조화된 공지(0.9.13~): 요약 한 줄 · 소제목별 항목(이름·설명·어디서) · 맨 아래 안내. 없으면 body를 그대로 — 글 한 덩어리라 읽기 어렵다는 피드백(2026-12-10)
+    var summary: String?, sections: [Section]?, note: String?
+    struct Section: Decodable, Equatable { let title: String; var items: [Item] = [] }
+    struct Item: Decodable, Equatable { let title: String; var text: String?, path: String? }
+
+    /// "2026-12-10" → "12월 10일"
+    var dateLabel: String? {
+        guard let date else { return nil }
+        let p = date.split(separator: "-").compactMap { Int($0) }
+        return p.count == 3 ? "\(p[1])월 \(p[2])일" : date
+    }
 }
 
 enum Notices {
@@ -38,7 +49,12 @@ enum Notices {
     /// `-debugNotice`: 네트워크·본 기록 없이 샘플 하나(UI 테스트·스크린샷). 본 기록도 쓰지 않는다 — 시뮬레이터 UserDefaults는 -inMemory여도 남는다
     static let debug = CommandLine.arguments.contains("-debugNotice")
     static let sample = Notice(id: "debug", title: "내 장비는 이제 설정에서", date: "2026-12-10",
-                               body: "**설정 › 내 장비**에서 드리퍼·그라인더를 고르면\n• 레시피 카드에 내 그라인더 값이 먼저 보이고\n• **AI로 만들기**의 기본 선택이 됩니다.")
+                               body: "**설정 › 내 장비**에서 드리퍼·그라인더를 고르면\n• 레시피 카드에 내 그라인더 값이 먼저 보이고\n• **AI로 만들기**의 기본 선택이 됩니다.",
+                               summary: "12월 10일 업데이트 소식이에요.",
+                               sections: [.init(title: "레시피 보기", items: [
+                                   .init(title: "내 그라인더 값 먼저", text: "레시피 카드에 내 그라인더 값이 크게 보이고, 나머지는 '다른 그라인더'로 접혀요.", path: "설정 › 내 장비"),
+                                   .init(title: "AI로 만들기는 요청마다 장비 선택", text: "'이번 요청 장비'에서 고른 그라인더 값이 레시피에 모두 들어가요.")])],
+                               note: "맥 앱은 메뉴의 '업데이트 확인…'으로 최신 버전을 받을 수 있어요.")
     #else
     static let debug = false
     #endif
@@ -82,19 +98,14 @@ struct NoticeSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                ForEach(batch.shown) { n in
-                    Section {
-                        VStack(alignment: .leading, spacing: Theme.s8) {
-                            Text(n.title).font(.headline)
-                            if let date = n.date { Text(date).font(.caption).foregroundStyle(Color.muted).monospacedDigit() }
-                            if let body = n.body { Text(body.memoAttributed).lineSpacing(3) }
-                        }
-                        .padding(.vertical, Theme.s4)
-                    }
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.s32) {
+                    ForEach(batch.shown) { NoticeView(notice: $0) }
                 }
+                .padding(Theme.s24)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .formStyle(.grouped)
+            .background(Color.canvas)
             .navigationTitle("새로워진 점")
             #if os(iOS)
             .toolbarTitleDisplayMode(.inline)
@@ -104,9 +115,61 @@ struct NoticeSheet: View {
             }
         }
         #if os(macOS)
-        .frame(width: 440, height: 480)
+        .frame(width: 560, height: 640)
         #endif
         .onDisappear { Notices.seenIDs = Notices.dismissed(batch.feed, seen: Notices.seenIDs, build: Notices.build) }
+    }
+}
+
+/// 공지 한 건: 날짜·큰 제목·요약 → 소제목마다 카드(항목 이름 굵게 · 설명 · '어디서') → 맨 아래 안내. sections가 없으면 body(예전 형식)
+struct NoticeView: View {
+    let notice: Notice
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.s24) {
+            VStack(alignment: .leading, spacing: 6) {
+                if let date = notice.dateLabel { Text(date).font(.caption.weight(.semibold)).foregroundStyle(Color.brand) }
+                Text(notice.title).font(.title2.bold()).foregroundStyle(Color.ink).fixedSize(horizontal: false, vertical: true)
+                if let summary = notice.summary { Text(summary).font(.subheadline).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true) }
+            }
+            if let sections = notice.sections, !sections.isEmpty {
+                ForEach(sections.indices, id: \.self) { i in section(sections[i]) }
+            } else if let body = notice.body {
+                Text(body.memoAttributed).lineSpacing(4).foregroundStyle(Color.ink)
+            }
+            if let note = notice.note {
+                Label { Text(note.memoAttributed) } icon: { Image(systemName: "info.circle") }
+                    .font(.footnote).foregroundStyle(Color.ink)
+                    .padding(Theme.s12).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.cardTint, in: .rect(cornerRadius: Theme.chip))
+            }
+        }
+    }
+
+    private func section(_ s: Notice.Section) -> some View {
+        VStack(alignment: .leading, spacing: Theme.s8) {
+            Text(s.title).font(.headline).foregroundStyle(Color.ink)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(s.items.indices, id: \.self) { j in
+                    if j > 0 { Divider().overlay(Color.hairline) }
+                    item(s.items[j])
+                }
+            }
+            .background(Color.card, in: .rect(cornerRadius: Theme.card))
+            .overlay(RoundedRectangle(cornerRadius: Theme.card).strokeBorder(Color.hairline))
+        }
+    }
+
+    private func item(_ it: Notice.Item) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(it.title).font(.body.weight(.semibold)).foregroundStyle(Color.ink)
+            if let text = it.text { Text(text.memoAttributed).font(.subheadline).foregroundStyle(Color.ink.opacity(0.8)).lineSpacing(2).fixedSize(horizontal: false, vertical: true) }
+            if let path = it.path {
+                Label(path, systemImage: "arrow.turn.down.right").font(.caption.weight(.medium)).foregroundStyle(Color.brand)
+            }
+        }
+        .padding(.horizontal, Theme.s16).padding(.vertical, Theme.s12)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
