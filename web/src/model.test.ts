@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_EQUIPMENT, DRIPPERS, MAX_DRIPPERS, alignImport, canonicalMethod, dripperSiblings, equipmentOf, finalRatioText, flowSplit,
   grindParts, memoHtml, mergeImport, mergeSnapshot, parseImport, parseSnapshot, recipeCards, secondsFrom, sortBeans,
-  applyCalibration, beanOf, calibrationNote, calibrationText, copyBean, copyCalibrated, fitCalibration, recipeChanges, safePhoto, sharedRecipes,
+  applyCalibration, beanOf, blockedShop, calibrationNote, calibrationText, copyBean, copyCalibrated, fitCalibration, recipeChanges, safePhoto, sharedRecipes,
   type Bean, historyLabel, restoreBrew, slotHistory, splitGrind, GRINDERS, noticesToShow, type Notice,
 } from './model'
 import { FLAVORS, flavorColor, flavorName } from './flavors'
@@ -396,5 +396,17 @@ describe('업데이트 공지(noticesToShow)', () => {
     expect(noticesToShow(all, ['a', 'b', 'c'])).toEqual([])
     expect(noticesToShow([n('d'), ...all], ['a', 'b', 'c']).map((x) => x.id)).toEqual(['d'])
     expect(noticesToShow([n('g'), n('f'), n('e'), n('d')], []).map((x) => x.id)).toEqual(['g', 'f', 'e'])
+  })
+})
+
+describe('blockedShop', () => {
+  it('봇을 막는 쇼핑몰만 골라냄', () => {
+    expect(blockedShop('https://smartstore.naver.com/jeunggaro/products/13789118019?NaPm=ct%3D1')).toBe('네이버 스마트스토어')
+    expect(blockedShop(' https://m.smartstore.naver.com/a/products/1 ')).toBe('네이버 스마트스토어')
+    expect(blockedShop('https://brand.naver.com/x/products/1')).toBe('네이버 스마트스토어')
+    expect(blockedShop('https://www.coupang.com/vp/products/1')).toBe('쿠팡')
+    expect(blockedShop('https://momos.co.kr/product/1')).toBeNull()
+    expect(blockedShop('https://notsmartstore.naver.com.evil.com/')).toBeNull()
+    expect(blockedShop('스마트스토어')).toBeNull()
   })
 })

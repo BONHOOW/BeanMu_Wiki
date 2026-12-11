@@ -66,6 +66,15 @@ struct ModelTests {
     }
 
     /// 레시피 카드의 내 그라인더: 눈금만 떼고 띄어쓰기 무시·양방향 포함으로 장비 이름과 맞춘다. 5대 전부·모름·맞는 것 없음이면 nil(전부 보임)
+    @Test func blockedShops() {
+        #expect(blockedShop("https://smartstore.naver.com/jeunggaro/products/13789118019?NaPm=ct%3D1") == "네이버 스마트스토어")
+        #expect(blockedShop(" https://m.smartstore.naver.com/a/products/1 ") == "네이버 스마트스토어")
+        #expect(blockedShop("https://www.coupang.com/vp/products/1") == "쿠팡")
+        #expect(blockedShop("https://momos.co.kr/product/1") == nil)
+        #expect(blockedShop("https://notsmartstore.naver.com.evil.com/") == nil)
+        #expect(blockedShop("스마트스토어") == nil)
+    }
+
     @Test func myGrinderParts() {
         let parts = ["타임모어 C3S 13클릭", "S5 PRO 6.1", "코만단테 C40 23클릭", "홀츠클로츠 E80 33 Step", "매버릭 85클릭"]
         #expect(grindPart("S5 PRO 6.1", isFor: "타임모어 S5 PRO") && !grindPart("S5 PRO 6.1", isFor: "타임모어 C3S"))

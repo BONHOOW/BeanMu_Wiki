@@ -82,6 +82,10 @@ struct AIRecipeSheet: View {
     @ViewBuilder private var form: some View {
         Section {
             TextField("판매 페이지 링크 (https://…)", text: $job.url).urlField()
+            if let shop = blockedShop(job.url), job.photos.isEmpty {
+                Text("\(shop) 페이지는 외부 프로그램이 못 열게 막아 둬서 AI가 링크를 읽을 수 없어요. **상세페이지를 캡처해 사진으로 올려 주세요.**")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             if !job.photos.isEmpty { thumbnails }
             HStack {
                 #if os(iOS)
@@ -105,7 +109,7 @@ struct AIRecipeSheet: View {
         Section { equipment } footer: { Text("기본값은 설정의 **내 장비**에서 바꿉니다. 여기서 고친 건 이번 요청에만 쓰입니다.") }
         Section {
             Button("레시피 만들기", systemImage: "sparkles") { if let auth = engine?.auth, let e = requestEquipment { job.start(auth, equipment: e) } }
-                .disabled(job.url.trimmingCharacters(in: .whitespaces).isEmpty && job.photos.isEmpty || (job.left ?? 0) == 0 || job.usageError != nil || requestEquipment == nil)
+                .disabled(job.photos.isEmpty && (job.url.trimmingCharacters(in: .whitespaces).isEmpty || blockedShop(job.url) != nil) || (job.left ?? 0) == 0 || job.usageError != nil || requestEquipment == nil)
         } footer: {
             VStack(alignment: .leading, spacing: Theme.s8) {
                 usageLine

@@ -298,6 +298,13 @@ const grinderName = (part: string) => part.replace(/\s+[\d.~–-]+\s*(클릭|ste
  * 칩 5개 중 내 것을 찾다 옆 값을 읽음). 내 장비가 그라인더 전부(기본값)거나 맞는 게 없으면 고를 근거가 없어 전부 mine.
  * 표기가 제각각이라("S5 PRO 6.1" ↔ "타임모어 S5 PRO", "매버릭 85클릭" ↔ "홀츠클로츠 매버릭 1.0") 띄어쓰기 빼고 어느 쪽이든 포함하면 같은 것
  */
+/** 봇을 막아 AI(Gemini 링크 읽기)가 못 여는 쇼핑몰 이름, 아니면 null — 2026-12-11 실측: 스마트스토어 429, 쿠팡 403. 앱 Models.swift blockedShop과 같은 규칙 */
+export function blockedShop(url: string): string | null {
+  let h: string
+  try { h = new URL(url.trim()).hostname } catch { return null }
+  return /(^|\.)(smartstore|brand)\.naver\.com$/.test(h) ? '네이버 스마트스토어' : /(^|\.)coupang\.com$/.test(h) ? '쿠팡' : null
+}
+
 export function splitGrind(grind: string, myGrinders: string[]): { mine: string[]; others: string[] } {
   const parts = grindParts(grind)
   if (myGrinders.length >= GRINDERS.length) return { mine: parts, others: [] }

@@ -4,7 +4,7 @@ import { useLive } from './App'
 import { ErrorText } from './BeanDialogs'
 import { aiResetText, countAiUse, saveBeans, watchAiUsage, watchEquipment } from './firebase'
 import {
-  type Bean, DRIPPERS, type Equipment, GRINDERS, type ImportResult as Parsed, MAX_DRIPPERS, alignImport, isUnidentified, mergeImport, mergeSnapshot, parseImport, parseSnapshot,
+  type Bean, DRIPPERS, type Equipment, GRINDERS, type ImportResult as Parsed, MAX_DRIPPERS, alignImport, blockedShop, isUnidentified, mergeImport, mergeSnapshot, parseImport, parseSnapshot,
 } from './model'
 
 export interface ImportResult { text: string; href?: string }
@@ -194,6 +194,7 @@ function AiTab({ uid, busy, save }: { uid: string; busy: boolean; save: (imp: Pa
     setPhotos((p) => [...p, ...add].slice(0, 6))
   }
   const thumbs = useMemo(() => photos.map((f) => URL.createObjectURL(f)), [photos])
+  const blocked = blockedShop(url)
   useEffect(() => () => thumbs.forEach((u) => URL.revokeObjectURL(u)), [thumbs])
   const editing = !job || !!job.error
   const left = used === undefined ? undefined : Math.max(0, AI_DAILY - used)
@@ -247,6 +248,7 @@ function AiTab({ uid, busy, save }: { uid: string; busy: boolean; save: (imp: Pa
     <>
       <p className="muted small">판매 페이지 링크나 원두 봉투·상세페이지 사진을 넣으면 AI가 원두를 조사해 <b>이번 요청 장비</b>의 드리퍼마다 ICED·HOT 레시피를 만듭니다. <b>둘 다 넣으면 가장 정확합니다.</b></p>
       <input type="url" inputMode="url" placeholder="판매 페이지 링크 (https://…)" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="판매 페이지 링크" />
+      {blocked && !photos.length && <p className="banner small">{blocked} 페이지는 외부 프로그램이 못 열게 막아 둬서 AI가 링크를 읽을 수 없어요. <b>상세페이지를 캡처해 사진으로 올려 주세요.</b></p>}
       {/* 점선 상자 하나에 붙여넣기 칸·사진·선택 버튼. 붙여넣기 칸 안엔 아무것도 넣지 않음(contentEditable이라 비워 두는 처리와 placeholder가 깨짐) */}
       <div className="drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); addPhotos(e.dataTransfer.files) }}>
         {/* 붙여넣기 칸: 내용은 항상 비워 둠(글자 입력 막음). 휴대폰에서 길게 눌러 '붙여넣기' 메뉴를 띄우는 용도 */}
@@ -277,7 +279,7 @@ function AiTab({ uid, busy, save }: { uid: string; busy: boolean; save: (imp: Pa
               : <span title="레시피가 만들어졌을 때만 1회 차감">오늘 남은 횟수 <b>{left}</b> / {AI_DAILY} · 팀 공용 · 매일 {aiResetText()} 초기화</span>}
           </span>
         )}
-        <button className="primary" disabled={(!url.trim() && !photos.length) || left === 0 || !equipment} onClick={() => equipment && startJob({ url, note, photos, equipment })}>레시피 만들기</button>
+        <button className="primary" disabled={(!url.trim() && !photos.length) || (!!blocked && !photos.length) || left === 0 || !equipment} onClick={() => equipment && startJob({ url, note, photos, equipment })}>레시피 만들기</button>
       </div>
     </>
   )

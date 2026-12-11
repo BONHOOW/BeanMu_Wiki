@@ -289,6 +289,13 @@ func myGrindParts(_ parts: [String], grinders: [String]?) -> [String]? {
     return mine.isEmpty ? nil : mine
 }
 
+/// 봇을 막아 AI(Gemini 링크 읽기)가 못 여는 쇼핑몰 이름, 아니면 nil — 2026-12-11 실측: 스마트스토어 429, 쿠팡 403. 웹 model.ts blockedShop과 같은 규칙
+func blockedShop(_ url: String) -> String? {
+    guard let h = URL(string: url.trimmingCharacters(in: .whitespacesAndNewlines))?.host()?.lowercased() else { return nil }
+    let under = { (d: String) in h == d || h.hasSuffix("." + d) }
+    return under("smartstore.naver.com") || under("brand.naver.com") ? "네이버 스마트스토어" : under("coupang.com") ? "쿠팡" : nil
+}
+
 /// "레몬, 꿀,  " → ["레몬", "꿀"]. 공백 제거, 빈 항목과 중복(existing 포함) 제외.
 func splitCupNotes(_ text: String, excluding existing: [String] = []) -> [String] {
     var seen = Set(existing)
