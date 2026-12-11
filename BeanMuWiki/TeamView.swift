@@ -87,7 +87,7 @@ import SwiftData
     }
 
     static func message(_ error: Error) -> String {
-        if let e = error as? AIRecipe.HTTPFailure { return e.status == 403 ? "웹 빈무위키에 초대된 계정이 아닙니다" : "HTTP \(e.status)" }
+        if let e = error as? AIRecipe.HTTPFailure { return e.status == 403 ? "웹 빈위키에 초대된 계정이 아닙니다" : "HTTP \(e.status)" }
         if (error as? URLError)?.code == .notConnectedToInternet { return "오프라인" }
         return error.localizedDescription
     }
@@ -121,7 +121,7 @@ struct TeamStatus: View {
             ContentUnavailableView {
                 Label("Google 로그인이 필요해요", systemImage: "person.2")
             } description: {
-                Text("설정에서 웹 빈무위키와 같은 Google 계정으로 로그인하면 팀원 원두를 볼 수 있어요.")
+                Text("설정에서 웹 빈위키와 같은 Google 계정으로 로그인하면 팀원 원두를 볼 수 있어요.")
             } actions: {
                 // 막다른 안내였다 → 바로 설정(로그인 버튼·오류 안내가 있는 곳)으로
                 #if os(macOS)

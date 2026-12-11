@@ -19,7 +19,7 @@ struct SettingsView: View {
     private var dateStamp: String { Date.now.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day().dateSeparator(.omitted)) }
     private var version: String {
         let info = Bundle.main.infoDictionary ?? [:]
-        return "BeanMuWiki \(info["CFBundleShortVersionString"] ?? "") (\(info["CFBundleVersion"] ?? ""))"
+        return "BeanWiki \(info["CFBundleShortVersionString"] ?? "") (\(info["CFBundleVersion"] ?? ""))"
     }
 
     var body: some View {
@@ -44,7 +44,7 @@ struct SettingsView: View {
             } header: {
                 Text("Google 동기화")
             } footer: {
-                Text("원두·기록·사진을 이 계정의 Drive 앱 데이터 영역에 저장해 같은 계정으로 로그인한 기기끼리 맞춥니다. 웹 빈무위키에 초대된 계정이면 웹과도 원두·기록을 맞춥니다(사진 제외).")
+                Text("원두·기록·사진을 이 계정의 Drive 앱 데이터 영역에 저장해 같은 계정으로 로그인한 기기끼리 맞춥니다. 웹 빈위키에 초대된 계정이면 웹과도 원두·기록을 맞춥니다(사진 제외).")
             }
             Section {
                 equipmentRows
@@ -81,7 +81,7 @@ struct SettingsView: View {
         }
         .sheet(item: $notices) { NoticeSheet(batch: $0) }
         .fileExporter(isPresented: $exporting, document: exportDoc, contentType: .json,
-                      defaultFilename: "BeanMuWiki-\(dateStamp)") { result in
+                      defaultFilename: "BeanWiki-\(dateStamp)") { result in
             if case .failure(let error) = result { message = "내보내기 실패: \(error.localizedDescription)" }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { importFile($0) }
@@ -164,7 +164,7 @@ struct SettingsView: View {
     private func saveEquipment(_ e: AIRecipe.Equipment, _ auth: GoogleAuth) {
         Task {
             do { try await AIJob.shared.setEquipment(e, auth) }
-            catch { message = "내 장비를 저장하지 못했습니다. 네트워크를 확인해 주세요. 웹 빈무위키에 한 번도 들어가지 않은 계정이면 웹에 먼저 로그인해야 저장됩니다." }
+            catch { message = "내 장비를 저장하지 못했습니다. 네트워크를 확인해 주세요. 웹 빈위키에 한 번도 들어가지 않은 계정이면 웹에 먼저 로그인해야 저장됩니다." }
         }
     }
 
@@ -184,7 +184,7 @@ struct SettingsView: View {
 
     /// AirDrop·공유용 임시 파일. 화면을 열 때 한 번 만든다.
     private func prepareShareURL() {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("BeanMuWiki-\(dateStamp).json")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("BeanWiki-\(dateStamp).json")
         if let data = try? Snapshot.make(from: context).encoded(), (try? data.write(to: url, options: .atomic)) != nil {
             shareURL = url
         }

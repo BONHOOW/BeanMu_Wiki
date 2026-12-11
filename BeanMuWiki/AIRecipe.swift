@@ -223,7 +223,7 @@ enum AIRecipe {
         } catch let e as HTTPFailure where e.status == 404 {
             return 0
         } catch let e as HTTPFailure where e.status == 403 {
-            throw Failure(message: "웹 빈무위키에 초대된 Google 계정이 아닙니다 (\(auth.email ?? "")).")
+            throw Failure(message: "웹 빈위키에 초대된 Google 계정이 아닙니다 (\(auth.email ?? "")).")
         }
     }
 
@@ -266,7 +266,7 @@ enum AIRecipe {
             firebase = (r.idToken, r.localId, .now.addingTimeInterval(Double(r.expiresIn) ?? 3600))
             return r.idToken
         } catch let e as HTTPFailure where e.body.contains("INVALID_IDP_RESPONSE") {
-            throw Failure(message: "웹 빈무위키 로그인에 이 앱이 아직 허용되지 않았습니다 (관리자: Firebase 콘솔 › Authentication › Google › 외부 프로젝트 클라이언트 ID 허용 목록).")
+            throw Failure(message: "웹 빈위키 로그인에 이 앱이 아직 허용되지 않았습니다 (관리자: Firebase 콘솔 › Authentication › Google › 외부 프로젝트 클라이언트 ID 허용 목록).")
         }
     }
 

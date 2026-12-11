@@ -1,0 +1,5 @@
+/* 보이는 앱 이름(맥 메뉴 막대·Finder·Dock·정보 창, 아이폰 홈 화면). Info.plist의 CFBundleName은 빌드가 PRODUCT_NAME(BeanMuWiki)으로 덮어써서 여기서 바꾼다.
+   기본 CFBundleDisplayName은 BeanMuWiki로 둘 것 — 맥 Finder는 파일 이름(BeanMuWiki.app)이 기본 표시 이름과 같아야 이 이름을 보여 줌(LSHasLocalizedDisplayName).
+   파일·타깃·모듈·번들 ID는 BeanMuWiki 그대로 — 2026-12-11 이름 변경은 보이는 이름만 */
+"CFBundleName" = "BeanWiki";
+"CFBundleDisplayName" = "BeanWiki";

@@ -67,7 +67,7 @@ for q in quads:
         holes.append("M" + " L".join(pt(p) for p in simp) + " Z")
 inner = f"M{f(RI['L'])} {f(RI['T'])} H{f(RI['R'])} V{f(RI['B'])} L{f(M)} {f(RI['apex'])} L{f(RI['L'])} {f(RI['B'])} Z"
 svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="t">
-<title id="t">BeanMuWiki symbol — Bookmark Bean</title>
+<title id="t">BeanWiki symbol — Bookmark Bean</title>
 <g id="symbol">
   <path fill-rule="evenodd" d="{bean} {crease} {' '.join(holes)}"/>
   <path d="{inner}"/>

@@ -1,8 +1,8 @@
-# BeanMuWiki 개인정보처리방침 / Privacy Policy
+# BeanWiki 개인정보처리방침 / Privacy Policy
 
 최종 수정: 2026-12-03
 
-BeanMuWiki(빈무위키)는 개인이 만든 오픈소스(MIT) 커피 원두·추출 기록 앱(맥·iPhone)과, 초대받은 팀이 레시피를 나눠 보는 웹(https://beanmuwiki-bf8c7.web.app)입니다. 광고·분석 도구·크래시 리포터는 넣지 않았습니다.
+BeanWiki(빈위키, 옛 이름 BeanMuWiki)는 개인이 만든 오픈소스(MIT) 커피 원두·추출 기록 앱(맥·iPhone)과, 초대받은 팀이 레시피를 나눠 보는 웹(https://beanwiki.web.app, 예전 주소 https://beanmuwiki-bf8c7.web.app도 같음)입니다. 광고·분석 도구·크래시 리포터는 넣지 않았습니다.
 
 ## 저장되는 곳
 
@@ -14,7 +14,7 @@ BeanMuWiki(빈무위키)는 개인이 만든 오픈소스(MIT) 커피 원두·�
   | `https://www.googleapis.com/auth/drive.appdata` | 동기화 스냅샷과 사진 저장·읽기 |
   | `https://www.googleapis.com/auth/userinfo.email` | 설정 화면에 로그인 계정 표시 |
 
-- **웹 빈무위키 (초대된 계정만)**: 웹을 쓰거나, 초대된 계정으로 앱에 로그인하면 원두·레시피(사진 제외)가 Google Firebase(Firestore, 프로젝트 `beanmuwiki-bf8c7`)에 저장되고 앱과 동기화됩니다.
+- **웹 빈위키 (초대된 계정만)**: 웹을 쓰거나, 초대된 계정으로 앱에 로그인하면 원두·레시피(사진 제외)가 Google Firebase(Firestore, 프로젝트 `beanmuwiki-bf8c7`)에 저장되고 앱과 동기화됩니다.
   - **초대된 팀원 모두**가 서로의 이름·이메일·Google 프로필 사진·원두와 레시피를 볼 수 있습니다(쓰기는 본인 것만).
   - 관리자(개발자)는 Firebase 콘솔에서 이 데이터에 접근할 수 있습니다.
   - 무료(Spark) 요금제라 Firestore 자동 백업은 없습니다. 앱의 설정 › JSON 백업으로 본인 데이터를 내보내 둘 수 있습니다.

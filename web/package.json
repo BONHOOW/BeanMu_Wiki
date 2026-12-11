@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run src/model.test.ts",
     "emulators": "firebase emulators:start --only auth,firestore,hosting",
-    "deploy": "npm run build && firebase deploy --only hosting,firestore:rules",
+    "deploy": "npm run build && firebase deploy --only hosting,firestore:rules && npm run clone",
+    "clone": "firebase hosting:clone beanmuwiki-bf8c7:live beanwiki:live",
     "test:rules": "firebase emulators:exec --only firestore --project demo-beanmuwiki \"vitest run src/rules.test.ts\""
   },
   "dependencies": {

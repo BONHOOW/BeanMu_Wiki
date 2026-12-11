@@ -61,9 +61,9 @@ export function Guide() {
         <p className="muted small">따로 말하지 않으면 ICED·HOT × V60 · V60 NEO · NEO 스위치 <b>6개 레시피</b>가 나옵니다(ChatGPT는 장비 선택이 없어 다른 드리퍼는 대화에서 말해 주세요). 마실 양을 말하면 원두량을 맞춰 줍니다.</p>
       </Step>
 
-      <Step n={3} title="빈무위키에 올리기">
+      <Step n={3} title="빈위키에 올리기">
         <ol className="steps-guide">
-          <li>답변 맨 끝 <b>📦 BeanMuWiki Import JSON</b> 코드블록의 복사 버튼을 누릅니다.</li>
+          <li>답변 맨 끝 <b>📦 BeanWiki Import JSON</b> 코드블록의 복사 버튼을 누릅니다.</li>
           <li><a href="#/">내 원두</a> › <b>+ 가져오기</b> › ChatGPT 탭에 붙여넣고 가져오기.</li>
         </ol>
         <p className="muted small">이미 있는 이름의 원두면 원두 정보와 ★ 기준 레시피가 새것으로 바뀝니다(중복으로 쌓이지 않음).</p>
@@ -107,9 +107,9 @@ export function Guide() {
           타이머·추출 기록·사진이 있는 맥 앱입니다. 같은 Google 계정으로 로그인하면 이 웹과 원두·레시피가 맞춰집니다. macOS 26 이상.
         </p>
         <ol className="small steps-guide" style={{ margin: '0 0 12px' }}>
-          <li>아래에서 <b>BeanMuWiki.dmg</b>를 받아 열고, BeanMuWiki를 <b>응용 프로그램</b> 폴더로 끌어 놓습니다(다운로드 폴더에서 바로 열면 자동 업데이트가 안 될 수 있음).</li>
+          <li>아래에서 DMG를 받아 열고, BeanWiki를 <b>응용 프로그램</b> 폴더로 끌어 놓습니다(다운로드 폴더에서 바로 열면 자동 업데이트가 안 될 수 있음).</li>
           <li>처음 한 번은 "확인되지 않은 개발자" 경고가 뜹니다 → <b>시스템 설정 › 개인정보 보호 및 보안</b> 아래쪽의 <b>그래도 열기</b>.</li>
-          <li>그 뒤로는 새 버전이 나오면 앱이 알려 주고 스스로 바꿉니다(메뉴 <b>BeanMuWiki › 업데이트 확인…</b>).</li>
+          <li>그 뒤로는 새 버전이 나오면 앱이 알려 주고 스스로 바꿉니다(메뉴 <b>BeanWiki › 업데이트 확인…</b>).</li>
         </ol>
         <a className="button" href="https://github.com/BONHOOW/BeanMu_Wiki/releases/latest/download/BeanMuWiki.dmg">맥 앱 받기 (DMG)</a>
       </div>

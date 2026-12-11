@@ -77,7 +77,7 @@ export function Settings({ user, admin }: { user: User; admin: boolean }) {
       <h2>설정</h2>
       <div className="card">
         <h3 className="cardtitle">내 장비</h3>
-        <p className="muted small">레시피 카드에 <b>내 그라인더 값을 먼저</b> 크게 보여 주고(나머지는 접힘), AI로 만들기의 기본 선택이 됩니다. 그라인더를 모두 켜 두면 전부 보입니다. 빈무위키 앱과 같은 설정입니다.</p>
+        <p className="muted small">레시피 카드에 <b>내 그라인더 값을 먼저</b> 크게 보여 주고(나머지는 접힘), AI로 만들기의 기본 선택이 됩니다. 그라인더를 모두 켜 두면 전부 보입니다. 빈위키 앱과 같은 설정입니다.</p>
         {equipment ? <EquipmentPicker value={equipment} onChange={save} open /> : <p className="muted">불러오는 중…</p>}
       </div>
       {admin && (

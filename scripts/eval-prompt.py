@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""BeanMuWiki AI 프롬프트 실측 평가 — 앱(AIRecipe.swift)·웹(ai.ts)과 같은 경로(Firebase AI Logic REST, 무료 등급)로
+"""BeanWiki AI 프롬프트 실측 평가 — 앱(AIRecipe.swift)·웹(ai.ts)과 같은 경로(Firebase AI Logic REST, 무료 등급)로
 배포된 /ai/prompt.md를 보내고, 출력 JSON을 프롬프트의 '출력 전 점검표'(1~10) + JSON 규칙으로 자동 채점한다.
 사용: python3 scripts/eval-prompt.py [--out=docs/prompt-eval/<날짜>] [--only=id,id] [--models=m1,m2] [--local] [--runs=N] [--regrade]
 무료 등급 호출이라 비용은 없지만 팀 공용 하루 한도(Flash-Lite 500회)를 케이스 수만큼 쓴다. 웹·앱의 남은 횟수 표시(usage 문서)는 갱신하지 않는다.  → out/<id>.md(원문), report.md, summary.json"""

@@ -83,7 +83,7 @@ export function App() {
   return (
     <>
       <header className="top">
-        <a href="#/" aria-label="빈무위키 홈"><Logo /></a>
+        <a href="#/" aria-label="빈위키 홈"><Logo /></a>
         <nav>
           <a href="#/" className={tab === 'home' ? 'on' : ''}>내 원두</a>
           <a href="#/team" className={tab === 'team' ? 'on' : ''}>팀원</a>
@@ -191,7 +191,7 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[]): [T | undefi
 }
 
 export function useTitle(title?: string) {
-  useEffect(() => { document.title = title ? `${title} · 빈무위키` : '빈무위키' }, [title])
+  useEffect(() => { document.title = title ? `${title} · 빈위키` : '빈위키' }, [title])
 }
 
 const BeanMark = () => (
@@ -200,7 +200,7 @@ const BeanMark = () => (
     <path d="M7.6 4.6c3.2 3 .8 6.2 4.2 8.2s1.6 6 4.6 7" stroke="var(--canvas)" strokeWidth="1.6" fill="none" strokeLinecap="round" />
   </svg>
 )
-export const Logo = ({ big }: { big?: boolean }) => <span className={`logo ${big ? 'big' : ''}`}><BeanMark /><span>빈무위키</span></span>
+export const Logo = ({ big }: { big?: boolean }) => <span className={`logo ${big ? 'big' : ''}`}><BeanMark /><span>빈위키</span></span>
 
 const initial = (s: string) => s.trim().slice(0, 1).toUpperCase()
 const day = (t?: { seconds?: number }) => (typeof t?.seconds === 'number' ? new Date(t.seconds * 1000).toLocaleDateString('ko-KR') : null)   // 콘솔에서 넣은 값엔 seconds가 없을 수 있음('Invalid Date' 초대)

@@ -159,7 +159,7 @@ export function ImportDialog({ sheet, user, beans, onClose, onDone }: {
         )}
         {sheet === 'import' && tab === 'file' && (
           <>
-            <p className="muted small">빈무위키 앱 › 설정 › JSON 백업 › 내보내기…로 만든 .json으로 앱에 있는 원두를 한 번에 옮깁니다. 같은 원두·기록은 더 최근에 고친 쪽이 남습니다.</p>
+            <p className="muted small">빈위키 앱 › 설정 › JSON 백업 › 내보내기…로 만든 .json으로 앱에 있는 원두를 한 번에 옮깁니다. 같은 원두·기록은 더 최근에 고친 쪽이 남습니다.</p>
             <div className="drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && !busy) importFile(f) }}>
               <span className="muted small">{touch ? '백업 파일(.json)을 골라 주세요' : '백업 파일(.json)을 끌어다 놓거나'}</span>
               <label className={`button sm ${busy ? 'disabled' : ''}`}>

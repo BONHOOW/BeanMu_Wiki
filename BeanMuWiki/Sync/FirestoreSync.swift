@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-/// 웹 빈무위키(Firestore `members/{uid}/beans`·`tombstones`)와 로컬 저장소를 맞춘다 — 2026-12-03 "웹이랑 앱 연동".
+/// 웹 빈위키(Firestore `members/{uid}/beans`·`tombstones`)와 로컬 저장소를 맞춘다 — 2026-12-03 "웹이랑 앱 연동".
 /// 드라이브와 같은 Snapshot LWW 병합을 쓴다: 웹 문서를 Snapshot으로 바꿔 merge(pull) → 병합 결과가 웹 문서와 다른 원두만 올림(push).
 /// 문서 모양은 웹 model.ts의 Bean(id, 날짜는 ISO 문자열)이고 사진은 올리지 않는다(드라이브만).
 /// 로그인은 AI와 같이 앱의 Google 토큰 → Firebase라 같은 Google 계정이면 웹과 같은 uid.

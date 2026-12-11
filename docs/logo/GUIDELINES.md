@@ -1,8 +1,8 @@
-# BeanMuWiki — 로고 가이드 (한 장)
+# BeanWiki — 로고 가이드 (한 장)
 
 ## 1. 로고
 - **아이디어**: 원두에 꽂힌 책갈피. 기록해 둔 항목(entry)으로서의 원두 — Bean + 위키.
-- **버전**: 심볼 단독(기본) · 가로 락업(심볼 + BeanMuWiki) · 소형 컷(16~32px용, 틈이 두껍고 리본이 큼)
+- **버전**: 심볼 단독(기본) · 가로 락업(심볼 + BeanWiki) · 소형 컷(16~32px용, 틈이 두껍고 리본이 큼)
 - **파일**: `docs/logo/beanmuwiki-symbol.svg`(마스터) · `beanmuwiki-symbol-small.svg`(소형 컷) · `dist/` 안의 black / white / mono / square / favicon / app-icon 변형과 PNG · `appicon/AppIcon-1024.png`(Xcode 원본)
 
 ## 2. 여백

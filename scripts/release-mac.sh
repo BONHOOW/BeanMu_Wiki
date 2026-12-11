@@ -55,9 +55,9 @@ if codesign -d --entitlements :- $APP 2>/dev/null | grep -q "get-task-allow"; th
 
 # 4. DMG (앱 + 응용 프로그램 바로가기). 지난 버전 DMG는 지우고 최신 하나만
 rm -rf $WORK/dmg && mkdir $WORK/dmg && ditto $APP $WORK/dmg/BeanMuWiki.app && ln -s /Applications $WORK/dmg/Applications
-DMG=$WORK/BeanMuWiki-$VERSION.dmg
-hdiutil create -volname "BeanMuWiki $VERSION" -srcfolder $WORK/dmg -ov -format UDZO -quiet $DMG
-cp $DMG $WORK/BeanMuWiki.dmg
+DMG=$WORK/BeanWiki-$VERSION.dmg
+hdiutil create -volname "BeanWiki $VERSION" -srcfolder $WORK/dmg -ov -format UDZO -quiet $DMG
+cp $DMG $WORK/BeanWiki.dmg && cp $DMG $WORK/BeanMuWiki.dmg
 
 # 5. Sparkle 서명(EdDSA, 개인 키는 로그인 키체인) → sparkle:edSignature="…" length="…"
 SIG=$($WORK/dd/SourcePackages/artifacts/sparkle/Sparkle/bin/sign_update $DMG)
@@ -67,7 +67,7 @@ cat > $MAC/appcast.xml <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
   <channel>
-    <title>BeanMuWiki</title>
+    <title>BeanWiki</title>
     <item>
       <title>버전 $VERSION</title>
       <pubDate>$(LC_ALL=C date -u "+%a, %d %b %Y %H:%M:%S +0000")</pubDate>
@@ -75,20 +75,20 @@ cat > $MAC/appcast.xml <<XML
       <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0.0</sparkle:minimumSystemVersion>
       <description><![CDATA[<p>${NOTES:-버전 $VERSION}</p>]]></description>
-      <enclosure url="https://github.com/$REPO/releases/download/v$VERSION/BeanMuWiki-$VERSION.dmg" $SIG type="application/octet-stream"/>
+      <enclosure url="https://github.com/$REPO/releases/download/v$VERSION/BeanWiki-$VERSION.dmg" $SIG type="application/octet-stream"/>
     </item>
   </channel>
 </rss>
 XML
 
-# 7. 버전·appcast 커밋 → 푸시 → 그 커밋에 GitHub Release(DMG 두 개: 버전 이름 = Sparkle용, BeanMuWiki.dmg = 처음 설치용 고정 링크)
+# 7. 버전·appcast 커밋 → 푸시 → 그 커밋에 GitHub Release(DMG 세 개: 버전 이름 = Sparkle용, BeanWiki.dmg·BeanMuWiki.dmg = 처음 설치용 고정 링크 — 옛 이름 링크도 살려 둠)
 git add $PBX web/public/mac/appcast.xml
 git commit -q -m "맥 앱 $VERSION ($BUILD) 배포 — ${NOTES:-업데이트}" && git push -q
-gh release create v$VERSION $DMG $WORK/BeanMuWiki.dmg --repo $REPO --target "$(git rev-parse HEAD)" --title "BeanMuWiki $VERSION" \
+gh release create v$VERSION $DMG $WORK/BeanWiki.dmg $WORK/BeanMuWiki.dmg --repo $REPO --target "$(git rev-parse HEAD)" --title "BeanWiki $VERSION" \
   --notes "${NOTES:-버전 $VERSION}
 
-처음 설치: BeanMuWiki.dmg를 받아 열고 BeanMuWiki를 응용 프로그램 폴더로 끌어 놓은 뒤 실행하세요. 처음 한 번은 시스템 설정 › 개인정보 보호 및 보안 › '그래도 열기'가 필요합니다(macOS 26 이상). 그 뒤로는 앱이 스스로 업데이트합니다."
+처음 설치: BeanWiki.dmg를 받아 열고 BeanWiki를 응용 프로그램 폴더로 끌어 놓은 뒤 실행하세요. 처음 한 번은 시스템 설정 › 개인정보 보호 및 보안 › '그래도 열기'가 필요합니다(macOS 26 이상). 그 뒤로는 앱이 스스로 업데이트합니다."
 
 # 8. 웹 배포(appcast.xml 포함) — 이게 올라가야 설치된 앱들이 새 버전을 본다
-(cd web && npm run build && npx firebase deploy --only hosting --project beanmuwiki-bf8c7)
+(cd web && npm run build && npx firebase deploy --only hosting --project beanmuwiki-bf8c7 && npx firebase hosting:clone beanmuwiki-bf8c7:live beanwiki:live --project beanmuwiki-bf8c7)
 echo "배포 완료: $VERSION ($BUILD)"

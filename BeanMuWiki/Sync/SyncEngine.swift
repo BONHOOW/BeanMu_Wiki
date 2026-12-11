@@ -118,7 +118,7 @@ import UIKit
             }
         }
         if let webError {
-            let why = (webError as? AIRecipe.HTTPFailure).map { $0.status == 403 ? "웹 빈무위키에 초대된 계정이 아닙니다" : "HTTP \($0.status)" } ?? webError.localizedDescription
+            let why = (webError as? AIRecipe.HTTPFailure).map { $0.status == 403 ? "웹 빈위키에 초대된 계정이 아닙니다" : "HTTP \($0.status)" } ?? webError.localizedDescription
             throw AIRecipe.Failure(message: "웹 연동 실패 — " + why)
         }
     }

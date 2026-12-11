@@ -11,7 +11,7 @@ export function Notices() {
   return (
     <section className="narrow">
       <h2>공지</h2>
-      <p className="muted lead">빈무위키가 새로워질 때마다 여기에 남깁니다. 새 소식은 들어올 때 한 번 창으로도 보여 드려요.</p>
+      <p className="muted lead">빈위키가 새로워질 때마다 여기에 남깁니다. 새 소식은 들어올 때 한 번 창으로도 보여 드려요.</p>
       {notices === undefined ? <p className="muted">불러오는 중…</p>
         : notices.length ? <div className="card">{notices.map((n) => <NoticeItem key={n.id} n={n} />)}</div>
         : <div className="card empty">아직 공지가 없어요.</div>}
