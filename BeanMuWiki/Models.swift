@@ -25,9 +25,20 @@ final class Bean {
     var uuid = UUID()             // 기기 간 동일성 (동기화)
     var updatedAt = Date.now      // 마지막 수정 시각. LWW 병합 기준 — 필드를 바꾸면 갱신할 것
     var photoUpdatedAt: Date?     // 사진 변경 시각. 사진은 스냅샷과 별도로 동기화
+    /// 즐겨찾기(♥)·별점(0 = 없음) — 2026-12-16 팀원 요청. 기준 레시피 ★(Brew.isFavorite)·기록 평점(Brew.rating)과 다른, 원두 자체의 표시.
+    /// 원두 정보와 따로 동기화(markedAt LWW)하고 웹은 원두 문서가 아닌 회원 문서 marks에 둔다: 0.9.15 이하 앱은 원두 문서를 통째로 다시 써서 새 칸을 지운다
+    var liked = false
+    var score = 0
+    var markedAt: Date?
     @Relationship(deleteRule: .cascade, inverse: \Brew.bean) var brews: [Brew] = []
 
     init(name: String = "") { self.name = name }
+
+    func mark(liked: Bool? = nil, score: Int? = nil) {
+        if let liked { self.liked = liked }
+        if let score { self.score = score }
+        markedAt = .now
+    }
 
     /// HOT 기준 레시피(★) → ICED ★ → 가장 최근 기록. ★가 여럿이면 드리퍼 목록 순·기본 변형 먼저 —
     /// brews는 순서 없는 관계라 `first { ★ }`는 열 때마다 다른 ★('연하게' 포함)를 집었다

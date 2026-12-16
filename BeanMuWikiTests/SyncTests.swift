@@ -231,6 +231,50 @@ struct SyncTests {
         #expect(!bean.brews.contains { $0.uuid == doomed.uuid })
     }
 
+    /// 즐겨찾기·별점: 원두 정보와 따로 최근 것이 남고, 칸이 없는 옛 앱 스냅샷은 지우지 못하며, 웹 원두 문서에는 안 들어간다
+    @Test func marksMergeSeparately() throws {
+        let a = try makeContainer(), b = try makeContainer()
+        let bean = Bean(name: "A"); bean.updatedAt = t0; a.mainContext.insert(bean)
+        bean.mark(score: 4); bean.mark(liked: true); bean.markedAt = t0
+        #expect(bean.liked && bean.score == 4 && bean.updatedAt == t0)
+        let snap = try Snapshot.decode(Snapshot.make(from: a.mainContext).encoded())
+        #expect(try snap.merge(into: b.mainContext).beansAdded == 1)
+        let copy = try #require(try b.mainContext.fetch(FetchDescriptor<Bean>()).first)
+        #expect(copy.liked && copy.score == 4 && copy.markedAt == t0)
+        #expect(try snap.merge(into: b.mainContext).summary == "변경 없음")
+        // 0.9.15 이하 스냅샷(칸 없음): 더 최근에 고친 원두라도 표시는 그대로
+        var old = Snapshot.BeanDTO(copy); old.liked = nil; old.score = nil; old.markedAt = nil; old.name = "옛 앱에서 고침"; old.updatedAt = t0.addingTimeInterval(60)
+        _ = try snapshot(beans: [old]).merge(into: b.mainContext)
+        #expect(copy.name == "옛 앱에서 고침" && copy.liked && copy.score == 4)
+        // 표시만 최근(웹 marks): 원두 정보는 그대로, 표시만 바뀜. 더 옛 표시는 무시
+        let web = ["liked": false, "score": 5, "at": t0.addingTimeInterval(30).formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))] as [String: Any]
+        let doc = FirestoreSync.webShape((try JSONSerialization.jsonObject(with: Snapshot.make(from: a.mainContext).encoded()) as! [String: Any])["beans"].map { ($0 as! [[String: Any]])[0] }!)
+        #expect(doc["liked"] == nil && doc["score"] == nil && doc["markedAt"] == nil)
+        #expect(try snapshot(beans: [FirestoreSync.beanDTO(doc, mark: web)]).merge(into: b.mainContext).beansUpdated == 1)
+        #expect(copy.name == "옛 앱에서 고침" && !copy.liked && copy.score == 5)
+        #expect(try snap.merge(into: b.mainContext).summary == "변경 없음" && copy.score == 5)
+    }
+
+    /// 웹에 올릴 표시: 웹보다 최근 것만. 표시한 적 없는 원두는 안 올림
+    @Test func onlyNewerMarksUpload() throws {
+        let a = try makeContainer(); let ctx = a.mainContext
+        let mine = Bean(name: "내가 최근"), same = Bean(name: "같음"), theirs = Bean(name: "웹이 최근"), none = Bean(name: "표시 없음")
+        for (i, b) in [mine, same, theirs].enumerated() { ctx.insert(b); b.mark(liked: true, score: i + 1); b.markedAt = t0 }
+        ctx.insert(none)
+        let json = try JSONSerialization.jsonObject(with: Snapshot.make(from: ctx).encoded()) as! [String: Any]
+        let at = { (d: Date) in d.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)) }
+        let up = FirestoreSync.newerMarks(json["beans"] as! [[String: Any]], than: [
+            mine.uuid.uuidString: ["liked": false, "at": at(t0.addingTimeInterval(-1))], same.uuid.uuidString: ["at": at(t0)], theirs.uuid.uuidString: ["at": at(t0.addingTimeInterval(1))]])
+        #expect(Set(up.keys) == [mine.uuid.uuidString])
+        let m = up[mine.uuid.uuidString] as? [String: Any]
+        #expect(m?["liked"] as? Bool == true && m?["score"] as? Int == 1 && m?["at"] as? String == at(t0))
+    }
+
+    @Test func scoreSortPutsUnratedLast() {
+        let beans = [0, 5, 0, 3].enumerated().map { i, s in let b = Bean(name: "\(i)"); b.score = s; b.createdAt = t0.addingTimeInterval(Double(i)); return b }
+        #expect(BeanSort.score.apply(beans).map(\.name) == ["1", "3", "2", "0"])
+    }
+
     /// 팀원 원두(TeamStore): 웹 문서 → 따로 둔 메모리 저장소에 원두·기록. 저장(save)하지 않아 동기화(didSave)가 안 걸리고 내 저장소엔 없음
     @Test func teammateBeansStayOutOfMyStore() throws {
         let mine = try makeContainer(), team = try makeContainer()

@@ -4,7 +4,7 @@ import {
   addDoc, arrayUnion, collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocs, increment, initializeFirestore, onSnapshot, orderBy,
   persistentLocalCache, persistentMultipleTabManager, query, serverTimestamp, setDoc, updateDoc, writeBatch,
 } from 'firebase/firestore'
-import { type Bean, type Equipment, beanOf, equipmentOf, safePhoto } from './model'
+import { type Bean, type Equipment, type Mark, type Marks, beanOf, equipmentOf, marksOf, safePhoto } from './model'
 
 const env = import.meta.env
 export const app = initializeApp({
@@ -56,6 +56,13 @@ export async function touchMember(user: User) {
 export const watchEquipment = (uid: string) => (next: (e: Equipment) => void, fail: (e: Error) => void) =>
   onSnapshot(doc(db, 'members', uid), (d) => next(equipmentOf(d.data()?.equipment)), fail)
 export const saveEquipment = (uid: string, equipment: Equipment) => setDoc(doc(db, 'members', uid), { equipment }, { merge: true })
+
+/** 원두 즐겨찾기·별점 — 회원 문서의 marks.{원두 id}(model.ts Mark). 원두를 지워도 표시는 남지만(수십 바이트) id를 다시 쓰지 않아 보이지 않음 */
+export const watchMarks = (uid: string) => (next: (m: Marks) => void, fail: (e: Error) => void) =>
+  onSnapshot(doc(db, 'members', uid), (d) => next(marksOf(d.data()?.marks)), fail)
+/** 바뀐 칸만 씀. at은 앱 동기화(표시마다 더 최근 것이 남음)용 */
+export const saveMark = (uid: string, id: string, change: Partial<Mark>) =>
+  setDoc(doc(db, 'members', uid), { marks: { [id]: { ...change, at: new Date().toISOString() } } }, { merge: true })
 
 export async function listMembers(): Promise<Member[]> {
   const snap = await getDocs(query(collection(db, 'members'), orderBy('name')))

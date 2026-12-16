@@ -1,11 +1,11 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { BackLink, friendly, toast, useLive, useLoad, useTitle } from './App'
 import { CalibrateDialog, EditBeanDialog, ErrorText, Sheet } from './BeanDialogs'
-import { deleteBean, getMember, listBeans, saveBeans, watchBean, watchEquipment } from './firebase'
+import { deleteBean, getMember, listBeans, saveBeans, saveMark, watchBean, watchEquipment, watchMarks } from './firebase'
 import { flavorColor } from './flavors'
 import { openImport } from './ImportPage'
 import {
-  type Bean, type Brew, type Equipment, GRINDERS, ORIGINAL, type Portion, STRENGTHS, amount, applyPortion, copyBean, doseCap, fixesRatio, isOriginal, countryText, dripperSiblings, finalRatioText, flowSplit, gramsText, historyLabel, memoHtml,
+  type Bean, type Brew, type Equipment, GRINDERS, type Mark, type Marks, ORIGINAL, type Portion, STRENGTHS, amount, applyPortion, copyBean, doseCap, fixesRatio, isOriginal, countryText, dripperSiblings, finalRatioText, flowSplit, gramsText, historyLabel, memoHtml,
   ratioNote, ratioText, recipeCards, recipeChanges, restoreBrew, roastColor, roastIndex, sameBean, sharedRecipes, slotHistory, splitGrind, timeText, totalGrams,
 } from './model'
 
@@ -28,6 +28,7 @@ export function RoastBar({ level }: { level: string }) {
 export function BeanDetail({ uid, me, beanId, own, serving }: { uid: string; me: string; beanId: string; own: boolean; serving: string | null }) {
   const [bean, err] = useLive<Bean | null>((next, fail) => watchBean(uid, beanId, next, fail), [uid, beanId])
   const [equipment] = useLive<Equipment>(watchEquipment(me), [me])   // 카드의 분쇄 값은 '내' 그라인더 먼저 — 팀원 원두를 볼 때도
+  const [marks] = useLive<Marks>(watchMarks(uid), [uid])
   const [owner, setOwner] = useState('')
   useEffect(() => { if (!own) getMember(uid).then((m) => setOwner(m?.name ?? '')).catch(() => {}) }, [uid, own])
   useTitle(bean?.name)
@@ -63,6 +64,8 @@ export function BeanDetail({ uid, me, beanId, own, serving }: { uid: string; me:
         <RoastBar level={bean.roastLevel} />
       </p>
       {bean.cupNotes.length > 0 && <div className="chips">{bean.cupNotes.map((n) => <span key={n} className="pill"><i className="dot" style={{ background: flavorColor(n) }} />{n}</span>)}</div>}
+      {own ? <MarkBar mark={marks && (marks[beanId] ?? { liked: false, score: 0 })} onChange={(c) => saveMark(uid, beanId, c).catch((e) => toast(`저장하지 못했습니다: ${friendly(e)}`))} />
+        : marks?.[beanId] && <p className="marks"><MarkBadge mark={marks[beanId]} /></p>}
 
       <Recipes bean={bean} initial={serving === 'hot' ? false : serving === 'iced' ? true : undefined} onCalibrate={setCalibrating}
         myGrinders={equipment?.grinders} empty={<NoRecipes own={own} />}
@@ -348,6 +351,39 @@ function PortionPicker({ brew, plan, portion, onChange }: { brew: Brew; plan: Br
       </div>
       {!isOriginal(portion) && <button className="link more" onClick={() => onChange(ORIGINAL)}>레시피대로 되돌리기</button>}
     </div>
+  )
+}
+
+const Heart = ({ on }: { on: boolean }) => (
+  <svg className={`heart ${on ? 'on' : ''}`} viewBox="0 0 24 24" aria-hidden><path d="M12 20.5 4.6 13a5 5 0 0 1 7.4-6.7A5 5 0 0 1 19.4 13z" /></svg>
+)
+
+/** 내 원두의 별점·즐겨찾기. 같은 별을 다시 누르면 별점 지움. mark가 없으면(불러오는 중) 누르지 못함 */
+function MarkBar({ mark, onChange }: { mark?: Mark; onChange: (c: Partial<Mark>) => void }) {
+  const score = mark?.score ?? 0, liked = mark?.liked ?? false
+  return (
+    <div className="marks">
+      <span className="field">별점
+        <span className="rate" role="group" aria-label={score ? `원두 별점 ${score}점` : '원두 별점 없음'}>
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button key={n} disabled={!mark} aria-pressed={score === n} aria-label={score === n ? `${n}점, 다시 누르면 지움` : `${n}점`} className={n <= score ? 'on' : ''}
+              onClick={() => onChange({ score: score === n ? 0 : n })}>★</button>
+          ))}
+        </span>
+      </span>
+      <button className="like" disabled={!mark} aria-pressed={liked} onClick={() => onChange({ liked: !liked })}><Heart on={liked} />즐겨찾기</button>
+    </div>
+  )
+}
+
+/** 목록·팀원 원두의 ♥ ★4 (표시가 없으면 아무것도 안 그림) */
+export function MarkBadge({ mark }: { mark?: Mark }) {
+  if (!mark || (!mark.liked && !mark.score)) return null
+  return (
+    <span className="mark">
+      {mark.liked && <span role="img" aria-label="즐겨찾기"><Heart on /></span>}
+      {mark.score > 0 && <span role="img" aria-label={`별점 ${mark.score}점`}><i>★</i>{mark.score}</span>}
+    </span>
   )
 }
 

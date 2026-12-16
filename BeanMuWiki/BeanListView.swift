@@ -11,11 +11,12 @@ struct BeanListView: View {
     @State private var showingForm = false
     @State private var showingSettings = false
     @State private var importError: String?
+    @State private var likedOnly = false   // 즐겨찾기만 보기(정렬 메뉴). 켜진 채 남아 원두가 사라진 것처럼 보이지 않게 저장하지 않는다
 
     var body: some View {
         NavigationSplitView {
-            BeanListColumn(beans: beans, selection: $selection, search: search)
-                .navigationTitle("원두")
+            BeanListColumn(beans: likedOnly ? beans.filter(\.liked) : beans, selection: $selection, search: search)
+                .navigationTitle(likedOnly ? "즐겨찾기" : "원두")
                 #if os(iOS)
                 .navigationSubtitle(engine?.statusLine ?? "")          // 자동 동기화 상태가 보이게
                 .refreshable { await engine?.syncNow() }                // 당겨서 지금 동기화
@@ -32,10 +33,12 @@ struct BeanListView: View {
                     if beans.isEmpty {
                         ContentUnavailableView("원두를 추가해보세요", systemImage: "cup.and.saucer",
                                                description: Text("오른쪽 위 + 버튼으로 첫 원두를 기록합니다."))
+                    } else if likedOnly, !beans.contains(where: \.liked) {
+                        NoLikedBeans()
                     }
                 }
                 .toolbar {
-                    SortMenu()
+                    SortMenu(likedOnly: $likedOnly)
                     Button("설정", systemImage: "gearshape") { showingSettings = true }
                         .accessibilityIdentifier("settingsButton")
                     Button("AI로 만들기", systemImage: "sparkles") { AIJob.shared.open = true }
@@ -99,7 +102,12 @@ struct BeanListColumn: View {
                 Section(section.title) {
                     ForEach(section.beans) { bean in
                         NavigationLink(value: bean) { BeanRow(bean: bean) }
-                            .contextMenu { if !readOnly { Button("삭제", role: .destructive) { pendingDelete = bean } } }
+                            .contextMenu {
+                                if !readOnly {
+                                    Button(bean.liked ? "즐겨찾기 해제" : "즐겨찾기", systemImage: bean.liked ? "heart.slash" : "heart") { bean.mark(liked: !bean.liked) }
+                                    Button("삭제", systemImage: "trash", role: .destructive) { pendingDelete = bean }
+                                }
+                            }
                             .cardRow()
                     }
                     // 스와이프도 확인을 거친다 — 원두와 기록 전부가 다른 기기·웹에서까지 지워진다
@@ -163,8 +171,11 @@ struct BeanRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.s8) { name; badges }
             }
             let origin = [bean.roaster, bean.countryText, bean.region].filter { !$0.isEmpty }
-            if !origin.isEmpty {
-                Text(origin.joined(separator: " · ")).font(.subheadline).foregroundStyle(rowMeta).lineLimit(1)
+            if !origin.isEmpty || bean.liked || bean.score > 0 {
+                HStack(spacing: 6) {
+                    MarkBadge(bean: bean)   // 앞에 — 뒤에 두면 긴 산지에 밀려 잘린다
+                    Text(origin.joined(separator: " · ")).font(.subheadline).foregroundStyle(rowMeta).lineLimit(1)
+                }
             }
             if !bean.cupNotes.isEmpty {
                 HStack(spacing: Theme.s8) {
@@ -228,22 +239,36 @@ extension View {
     }
 }
 
-/// 원두 목록 정렬 — 웹 sortBeans와 같은 두 가지. 기기마다 기억(@AppStorage "beanSort"), 기본 최신순
+/// 원두 목록 정렬 — 웹 sortBeans와 같은 세 가지. 기기마다 기억(@AppStorage "beanSort"), 기본 최신순.
+/// 별점순은 높은 점수 먼저, 같은 점수·별점 없음은 최신순
 enum BeanSort: String, CaseIterable {
-    case recent, name
-    var label: String { self == .recent ? "최신순" : "이름순" }
+    case recent, name, score
+    var label: String { switch self { case .recent: "최신순"; case .name: "이름순"; case .score: "별점순" } }
     func apply(_ beans: [Bean]) -> [Bean] {
         let ko = Locale(identifier: "ko_KR")
-        return self == .name ? beans.sorted { $0.name.compare($1.name, locale: ko) == .orderedAscending } : beans.sorted { $0.createdAt > $1.createdAt }
+        return switch self {
+        case .recent: beans.sorted { $0.createdAt > $1.createdAt }
+        case .name: beans.sorted { $0.name.compare($1.name, locale: ko) == .orderedAscending }
+        case .score: beans.sorted { ($0.score, $0.createdAt) > ($1.score, $1.createdAt) }
+        }
     }
 }
 
-/// 툴바 정렬 메뉴 (iOS 원두 탭·Mac 원두 열)
+/// 즐겨찾기만 볼 때 아직 하나도 없으면 (iOS 원두 탭·Mac 사이드바 즐겨찾기)
+struct NoLikedBeans: View {
+    var body: some View {
+        ContentUnavailableView("즐겨찾기한 원두가 없어요", systemImage: "heart", description: Text("원두를 열고 ♡ 즐겨찾기를 누르면 여기에 모입니다."))
+    }
+}
+
+/// 툴바 정렬 메뉴 (iOS 원두 탭·Mac 원두 열). likedOnly를 주면 '즐겨찾기만'도(사이드바가 없는 iOS 원두 탭)
 struct SortMenu: View {
+    var likedOnly: Binding<Bool>?
     @AppStorage("beanSort") private var sort = BeanSort.recent
     var body: some View {
         Menu("정렬", systemImage: "arrow.up.arrow.down") {
             Picker("정렬", selection: $sort) { ForEach(BeanSort.allCases, id: \.self) { Text($0.label).tag($0) } }
+            if let likedOnly { Toggle("즐겨찾기만", systemImage: "heart", isOn: likedOnly) }
         }
         .accessibilityIdentifier("sortMenu")
     }

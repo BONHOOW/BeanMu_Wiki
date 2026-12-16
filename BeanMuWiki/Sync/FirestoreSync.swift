@@ -11,6 +11,8 @@ enum FirestoreSync {
         /// 문서 id → (웹 모양 필드, updateTime). push가 비교하고, 그사이 웹이 바꿨으면 실패하도록 조건으로 쓴다
         var beans: [String: (fields: [String: Any], updateTime: String)] = [:]
         var stones: Set<String> = []
+        /// 회원 문서 marks(원두 id → 즐겨찾기·별점). 원두 문서에 두지 않는 이유는 Bean.liked 주석
+        var marks: [String: Any] = [:]
         var merged = false
     }
     /// pull 뒤에 웹에서 같은 문서가 바뀜 → pull부터 다시
@@ -22,10 +24,11 @@ enum FirestoreSync {
     static func pull(into context: ModelContext, auth: GoogleAuth) async throws -> Remote {
         let (token, uid) = try await AIRecipe.firebaseUser(auth)
         var remote = Remote(uid: uid)
+        remote.marks = try await AIRecipe.memberField("marks", uid: uid, token: token) ?? [:]
         var beans: [Snapshot.BeanDTO] = []
         for doc in try await list("members/\(uid)/beans", token) {
             remote.beans[doc.id] = (doc.fields, doc.updateTime)
-            if let dto = try? beanDTO(doc.fields) { beans.append(dto) }   // 모양이 다른 문서는 건너뜀
+            if let dto = try? beanDTO(doc.fields, mark: remote.marks[doc.id]) { beans.append(dto) }   // 모양이 다른 문서는 건너뜀
         }
         var stones: [Snapshot.TombstoneDTO] = []
         for doc in try await list("members/\(uid)/tombstones", token) {
@@ -44,7 +47,8 @@ enum FirestoreSync {
         guard uid == remote.uid else { return }
         let root = "projects/\(try await AIRecipe.loadConfig().projectId)/databases/(default)/documents/members/\(uid)"
         let json = try JSONSerialization.jsonObject(with: try Snapshot.make(from: context).encoded()) as? [String: Any] ?? [:]
-        let beans = (json["beans"] as? [[String: Any]] ?? []).map(webShape)
+        let local = json["beans"] as? [[String: Any]] ?? []
+        let beans = local.map(webShape)
         var writes: [[String: Any]] = []
         for var w in beans {
             guard let id = w["id"] as? String else { continue }
@@ -65,11 +69,19 @@ enum FirestoreSync {
                 writes.append(["delete": "\(root)/beans/\(id)", "currentDocument": ["updateTime": old.updateTime]])
             }
         }
-        guard !writes.isEmpty else { return }
         // 웹 회원 목록의 원두 수·최근 업데이트 (웹 refreshCount와 같음)
-        writes.append(["update": ["name": root, "fields": ["beanCount": ["integerValue": String(beans.count)]]],
-                       "updateMask": ["fieldPaths": ["beanCount"]],
-                       "updateTransforms": [["fieldPath": "updatedAt", "setToServerValue": "REQUEST_TIME"]]])
+        if !writes.isEmpty {
+            writes.append(["update": ["name": root, "fields": ["beanCount": ["integerValue": String(beans.count)]]],
+                           "updateMask": ["fieldPaths": ["beanCount"]],
+                           "updateTransforms": [["fieldPath": "updatedAt", "setToServerValue": "REQUEST_TIME"]]])
+        }
+        // 웹보다 최근에 바꾼 즐겨찾기·별점만, 그 원두 칸만(마스크) — 회원 문서의 나머지와 다른 원두 표시는 그대로
+        let marks = newerMarks(local, than: remote.marks)
+        if !marks.isEmpty {
+            writes.append(["update": ["name": root, "fields": ["marks": value(marks)]],
+                           "updateMask": ["fieldPaths": marks.keys.sorted().map { "marks.`\($0)`" }]])
+        }
+        guard !writes.isEmpty else { return }
         let url = URL(string: "https://firestore.googleapis.com/v1/\(root.components(separatedBy: "/documents/")[0])/documents:commit")!
         for start in stride(from: 0, to: writes.count, by: 400) {
             var req = URLRequest(url: url)
@@ -97,15 +109,27 @@ enum FirestoreSync {
     /// 팀원 원두 문서 → BeanDTO. skipped = 모양이 달라 못 읽은 문서 수(숨기지 않고 화면에 알린다)
     static func beans(of uid: String, auth: GoogleAuth) async throws -> (beans: [Snapshot.BeanDTO], skipped: Int) {
         let (token, _) = try await AIRecipe.firebaseUser(auth)
+        let marks = try await AIRecipe.memberField("marks", uid: uid, token: token) ?? [:]
         let docs = try await list("members/\(uid)/beans", token)
-        let beans = docs.compactMap { try? beanDTO($0.fields) }
+        let beans = docs.compactMap { try? beanDTO($0.fields, mark: marks[$0.id]) }
         return (beans, docs.count - beans.count)
     }
 
     // MARK: 문서 모양 (웹 Bean ↔ Snapshot.BeanDTO)
 
-    /// 웹 문서 → BeanDTO. Snapshot JSON 모양으로 바꿔 Snapshot.decode를 그대로 쓴다
-    static func beanDTO(_ web: [String: Any]) throws -> Snapshot.BeanDTO {
+    /// Snapshot JSON의 원두들 중 웹 marks보다 최근에 바꾼 즐겨찾기·별점 (웹 model.ts Mark + at)
+    static func newerMarks(_ beans: [[String: Any]], than web: [String: Any]) -> [String: Any] {
+        var out: [String: Any] = [:]
+        for b in beans {
+            guard let id = b["uuid"] as? String, let at = b["markedAt"] as? String, let mine = date(at) else { continue }
+            if let theirs = date((web[id] as? [String: Any])?["at"]), theirs >= mine { continue }
+            out[id] = ["liked": b["liked"] ?? false, "score": b["score"] ?? 0, "at": at] as [String: Any]
+        }
+        return out
+    }
+
+    /// 웹 문서 → BeanDTO. Snapshot JSON 모양으로 바꿔 Snapshot.decode를 그대로 쓴다. mark = 회원 문서 marks의 이 원두 칸
+    static func beanDTO(_ web: [String: Any], mark: Any? = nil) throws -> Snapshot.BeanDTO {
         var b = web
         b["uuid"] = web["id"]; b["id"] = nil
         b["createdAt"] = web["createdAt"] ?? web["updatedAt"]
@@ -117,7 +141,9 @@ enum FirestoreSync {
             return r
         }
         let data = try JSONSerialization.data(withJSONObject: ["schemaVersion": 1, "exportedAt": epoch, "device": "Web", "beans": [b], "tombstones": []] as [String: Any])
-        guard let dto = try Snapshot.decode(data).beans.first else { throw CocoaError(.coderValueNotFound) }
+        guard var dto = try Snapshot.decode(data).beans.first else { throw CocoaError(.coderValueNotFound) }
+        let m = mark as? [String: Any]
+        dto.liked = m?["liked"] as? Bool; dto.score = (m?["score"] as? NSNumber).map { max(0, min(5, Int($0.doubleValue.rounded()))) }; dto.markedAt = date(m?["at"])
         return dto
     }
 
@@ -125,6 +151,7 @@ enum FirestoreSync {
     static func webShape(_ b: [String: Any]) -> [String: Any] {
         var w = b
         w["id"] = b["uuid"]; w["uuid"] = nil; w["hasPhoto"] = nil; w["photoUpdatedAt"] = nil
+        w["liked"] = nil; w["score"] = nil; w["markedAt"] = nil   // 회원 문서 marks에
         w["isBlend"] = b["isBlend"] ?? false
         w["brews"] = (b["brews"] as? [[String: Any]] ?? []).map { r in
             var r = r

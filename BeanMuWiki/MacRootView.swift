@@ -5,7 +5,7 @@ import AppKit
 
 /// Mac 루트: 사이드바(색인) · 목록 · 문서 3열. 사이드바가 필터, 가운데가 결과, 오른쪽이 선택한 원두 문서/추출 카드.
 struct MacRootView: View {
-    enum SidebarItem: Hashable { case beans, recipes(Bool?), kind(Bool), roaster(String), country(String), roast(String), member(String) }
+    enum SidebarItem: Hashable { case beans, liked, recipes(Bool?), kind(Bool), roaster(String), country(String), roast(String), member(String) }
 
     @Environment(\.modelContext) private var context
     @Environment(\.openSettings) private var openSettings
@@ -25,6 +25,7 @@ struct MacRootView: View {
     private var member: FirestoreSync.Member? { if case .member(let id) = current { team.members?.first { $0.id == id } } else { nil } }
     private var filteredBeans: [Bean] {
         switch current {
+        case .liked: beans.filter(\.liked)
         case .kind(let blend): beans.filter { $0.isBlend == blend }
         case .roaster(let name): beans.filter { $0.roaster == name }
         case .country(let name): beans.filter { $0.countryParts.contains(name) }   // 블렌드는 구성 산지마다 포함
@@ -36,6 +37,7 @@ struct MacRootView: View {
     private var title: String {
         switch current {
         case .beans: "전체 원두"
+        case .liked: "즐겨찾기"
         case .recipes(nil): "레시피"
         case .recipes(let iced?): iced ? "ICED 레시피" : "HOT 레시피"
         case .kind(let blend): blend ? "블렌드" : "싱글 오리진"
@@ -96,6 +98,7 @@ struct MacRootView: View {
             // 라이브러리: 원두 · 레시피(HOT / ICED 하위)
             Section("라이브러리") {
                 Label("전체 원두", systemImage: "cup.and.saucer").badge(beans.count).tag(SidebarItem.beans)
+                Label("즐겨찾기", systemImage: "heart").badge(beans.filter(\.liked).count).tag(SidebarItem.liked)
                 Label("레시피", systemImage: "timer").badge(recipeCount(nil)).tag(SidebarItem.recipes(nil))
                 child(Label("ICED", systemImage: "snowflake").badge(recipeCount(true))).tag(SidebarItem.recipes(true))
                 child(Label("HOT", systemImage: "flame").badge(recipeCount(false))).tag(SidebarItem.recipes(false))
@@ -207,6 +210,8 @@ struct MacRootView: View {
                     if beans.isEmpty {
                         ContentUnavailableView("원두를 추가해보세요", systemImage: "cup.and.saucer",
                                                description: Text("⌘N 또는 툴바 + 로 첫 원두를 기록합니다."))
+                    } else if current == .liked, filteredBeans.isEmpty {
+                        NoLikedBeans()
                     }
                 }
                 .toolbar {

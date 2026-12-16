@@ -420,11 +420,29 @@ export function calibrationNote(notes: string): string {
 
 // MARK: - 표시
 
-/** 원두 목록 정렬 — 앱과 같은 두 가지. 최신순은 만든 날짜(옛 웹 문서는 createdAt이 없어 updatedAt) */
-export type BeanSort = 'recent' | 'name'
-export const sortBeans = (beans: Bean[], by: BeanSort) => [...beans].sort(by === 'name'
-  ? (a, b) => a.name.localeCompare(b.name, 'ko')
-  : (a, b) => ms(b.createdAt ?? b.updatedAt) - ms(a.createdAt ?? a.updatedAt))
+/**
+ * 원두 즐겨찾기(♥)와 별점(0 = 없음) — 2026-12-16 팀원 요청. 기준 레시피 ★(Brew.isFavorite)·기록 평점(Brew.rating)과 다른, 원두 자체의 표시.
+ * 원두 문서가 아니라 회원 문서 marks에 둔다: 0.9.15 이하 앱은 동기화 때 원두 문서를 아는 칸만으로 통째로 다시 써서 새 칸이 지워진다
+ */
+export interface Mark { liked: boolean; score: number }
+export type Marks = Record<string, Mark>
+export const NO_MARKS: Marks = {}
+
+/** 회원 문서의 marks → 타입을 맞춘 표시(남의 문서엔 무엇이든 있을 수 있음, beanOf와 같은 이유) */
+export function marksOf(raw: unknown): Marks {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return NO_MARKS
+  return Object.fromEntries(Object.entries(raw).map(([id, m]: [string, any]) =>
+    [id, { liked: m?.liked === true, score: Math.max(0, Math.min(5, Math.round(num(m?.score) ?? 0))) }]))
+}
+
+/** 원두 목록 정렬 — 앱과 같은 세 가지. 최신순은 만든 날짜(옛 웹 문서는 createdAt이 없어 updatedAt). 별점순은 높은 점수 먼저, 같은 점수·별점 없음은 최신순 */
+export const BEAN_SORTS = [['recent', '최신순'], ['name', '이름순'], ['score', '별점순']] as const
+export type BeanSort = (typeof BEAN_SORTS)[number][0]
+export function sortBeans(beans: Bean[], by: BeanSort, marks: Marks = NO_MARKS): Bean[] {
+  const recent = (a: Bean, b: Bean) => ms(b.createdAt ?? b.updatedAt) - ms(a.createdAt ?? a.updatedAt)
+  const score = (b: Bean) => marks[b.id]?.score ?? 0
+  return [...beans].sort(by === 'name' ? (a, b) => a.name.localeCompare(b.name, 'ko') : by === 'score' ? (a, b) => score(b) - score(a) || recent(a, b) : recent)
+}
 
 const methodRank = (m: string) => { const i = BREW_METHODS.indexOf(m); return i < 0 ? BREW_METHODS.length : i }
 

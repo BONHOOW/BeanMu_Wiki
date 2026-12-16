@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_EQUIPMENT, DRIPPERS, MAX_DRIPPERS, alignImport, canonicalMethod, dripperSiblings, equipmentOf, finalRatioText, flowSplit,
-  grindParts, memoHtml, mergeImport, mergeSnapshot, parseImport, parseSnapshot, recipeCards, secondsFrom, sortBeans,
+  grindParts, marksOf, memoHtml, mergeImport, mergeSnapshot, parseImport, parseSnapshot, recipeCards, secondsFrom, sortBeans,
   applyCalibration, beanOf, blockedShop, calibrationNote, calibrationText, copyBean, copyCalibrated, fitCalibration, recipeChanges, safePhoto, sharedRecipes,
   type Bean, historyLabel, restoreBrew, slotHistory, splitGrind, GRINDERS, noticesToShow, type Notice,
   applyPortion, type Brew, ORIGINAL, type Portion, ratioNote, totalGrams,
@@ -196,6 +196,14 @@ describe('app alignment (2026-12-03)', () => {
       bean('2', '2026-12-02T00:00:00.000Z', [], { name: '가' }), bean('3', '2026-10-01T00:00:00.000Z', [], { name: '다', createdAt: '2026-12-03T00:00:00.000Z' })]
     expect(sortBeans(list, 'recent').map((b) => b.id)).toEqual(['3', '2', '1'])
     expect(sortBeans(list, 'name').map((b) => b.name)).toEqual(['가', '나', '다'])
+    // 별점순: 높은 점수 먼저, 같은 점수와 별점 없음은 최신순
+    expect(sortBeans(list, 'score', marksOf({ 1: { score: 5 }, 2: { liked: true } })).map((b) => b.id)).toEqual(['1', '3', '2'])
+  })
+
+  it('reads marks defensively', () => {
+    expect(marksOf({ a: { liked: true, score: 4, at: 'x' }, b: { score: 99 }, c: 'junk', d: null, e: { liked: 'yes', score: '5' } })).toEqual({
+      a: { liked: true, score: 4 }, b: { liked: false, score: 5 }, c: { liked: false, score: 0 }, d: { liked: false, score: 0 }, e: { liked: false, score: 0 } })
+    expect([marksOf(undefined), marksOf([1]), marksOf('x')]).toEqual([{}, {}, {}])
   })
 
   it('reads the app flavor wheel for cup note colors', () => {

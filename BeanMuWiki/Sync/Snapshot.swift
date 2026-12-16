@@ -17,6 +17,7 @@ struct Snapshot: Codable {
         var cupNotes: [String]
         var isBlend: Bool?            // 0.7.0 추가. 없으면 false (구 스냅샷 호환)
         var hasPhoto: Bool; var photoUpdatedAt: Date?
+        var liked: Bool?; var score: Int?; var markedAt: Date?   // 0.9.16 추가. markedAt이 없으면 표시한 적 없음 → 병합이 건드리지 않음
         var brews: [BrewDTO]
 
         init(_ bean: Bean, includeBrews: Bool = true) {
@@ -25,12 +26,21 @@ struct Snapshot: Codable {
             altitude = bean.altitude; variety = bean.variety; process = bean.process; roastLevel = bean.roastLevel
             url = bean.url; memo = bean.memo; cupNotes = bean.cupNotes; isBlend = bean.isBlend
             hasPhoto = bean.photo != nil; photoUpdatedAt = bean.photoUpdatedAt
+            if let at = bean.markedAt { liked = bean.liked; score = bean.score; markedAt = at }
             // 밀리초(인코딩 단위)까지 같으면 uuid로 — 기기마다 밀리초 아래 값이 달라 순서가 갈리면 웹 문서를 서로 다시 씀
             let ms = { (b: Brew) in (b.date.timeIntervalSinceReferenceDate * 1000).rounded() }
             brews = includeBrews ? bean.brews.sorted { (ms($0), $0.uuid.uuidString) < (ms($1), $1.uuid.uuidString) }.map { BrewDTO($0) } : []
         }
 
-        /// 모든 필드 적용. uuid·createdAt·updatedAt·photo·photoUpdatedAt·brews 제외
+        /// 즐겨찾기·별점만, 이쪽이 더 최근일 때(밀리초 — remoteWins와 같은 단위). 바꿨으면 true
+        @discardableResult func applyMark(to bean: Bean) -> Bool {
+            let ms = { (d: Date?) in ((d ?? .distantPast).timeIntervalSinceReferenceDate * 1000).rounded() }
+            guard ms(markedAt) > ms(bean.markedAt) else { return false }
+            bean.liked = liked ?? false; bean.score = score ?? 0; bean.markedAt = markedAt
+            return true
+        }
+
+        /// 모든 필드 적용. uuid·createdAt·updatedAt·photo·photoUpdatedAt·즐겨찾기·별점(applyMark)·brews 제외
         func apply(to bean: Bean) {
             bean.name = name; bean.roaster = roaster; bean.country = country; bean.region = region; bean.farm = farm
             bean.altitude = altitude; bean.variety = variety; bean.process = process; bean.roastLevel = roastLevel
@@ -75,9 +85,9 @@ struct Snapshot: Codable {
         #endif
     }
 
-    /// 로컬에서 가장 최근 변경 시각 (updatedAt · photoUpdatedAt · deletedAt 중 최대). "동기화 후 바뀐 게 있나" 판단용
+    /// 로컬에서 가장 최근 변경 시각 (updatedAt · photoUpdatedAt · markedAt · deletedAt 중 최대). "동기화 후 바뀐 게 있나" 판단용
     var latestChange: Date {
-        let dates = beans.flatMap { [$0.updatedAt, $0.photoUpdatedAt ?? .distantPast] + $0.brews.map(\.updatedAt) } + tombstones.map(\.deletedAt)
+        let dates = beans.flatMap { [$0.updatedAt, $0.photoUpdatedAt ?? .distantPast, $0.markedAt ?? .distantPast] + $0.brews.map(\.updatedAt) } + tombstones.map(\.deletedAt)
         return dates.max() ?? .distantPast
     }
 
@@ -157,13 +167,16 @@ struct Snapshot: Codable {
             let bean: Bean
             if let local = beans[dto.uuid] {
                 bean = local
-                // 정보만 비교(사진·생성 시각은 apply가 안 건드림)
+                // 정보만 비교(사진·생성 시각·즐겨찾기·별점은 apply가 안 건드림)
                 var mine = BeanDTO(local, includeBrews: false), theirs = dto
                 theirs.brews = []; theirs.createdAt = mine.createdAt; theirs.hasPhoto = mine.hasPhoto; theirs.photoUpdatedAt = mine.photoUpdatedAt
-                if Self.remoteWins(theirs, at: dto.updatedAt, over: mine, at: local.updatedAt) { dto.apply(to: local); local.updatedAt = dto.updatedAt; report.beansUpdated += 1 }
+                theirs.liked = mine.liked; theirs.score = mine.score; theirs.markedAt = mine.markedAt
+                let newer = Self.remoteWins(theirs, at: dto.updatedAt, over: mine, at: local.updatedAt)
+                if newer { dto.apply(to: local); local.updatedAt = dto.updatedAt }
+                if dto.applyMark(to: local) || newer { report.beansUpdated += 1 }
             } else {
                 bean = Bean(); bean.uuid = dto.uuid; bean.createdAt = dto.createdAt; bean.updatedAt = dto.updatedAt
-                dto.apply(to: bean); context.insert(bean); beans[dto.uuid] = bean; report.beansAdded += 1
+                dto.apply(to: bean); dto.applyMark(to: bean); context.insert(bean); beans[dto.uuid] = bean; report.beansAdded += 1
             }
             for b in dto.brews {
                 if let s = stones[b.uuid], s.deletedAt > b.updatedAt { continue }

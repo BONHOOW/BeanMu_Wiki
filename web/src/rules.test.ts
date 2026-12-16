@@ -2,7 +2,7 @@
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import { readFileSync } from 'node:fs'
 import { arrayUnion, deleteDoc, doc, getDoc, increment, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
-import { afterAll, beforeAll, describe, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 let env: RulesTestEnvironment
 /** 웹 saveBeans·앱 FirestoreSync.webShape가 쓰는 원두 문서 모양 */
@@ -77,6 +77,16 @@ describe('firestore.rules', () => {
     await assertFails(setDoc(doc(friend(), 'members/friend'), { email: 'gkh30878@gmail.com' }, { merge: true }))
     await assertFails(setDoc(doc(friend(), 'members/friend'), { photoURL: 'https://evil.example/pixel.gif' }, { merge: true }))
     await assertFails(setDoc(doc(friend(), 'members/friend'), { name: 'x'.repeat(81) }, { merge: true }))
+  })
+  it('marks (즐겨찾기·별점): only the owner writes, and merging one keeps the rest of the member doc', async () => {
+    const mark = (id: string, change: object) => setDoc(doc(friend(), 'members/friend'), { marks: { [id]: { ...change, at: 't' } } }, { merge: true })
+    const A = '0F0A1B2C-0000-4000-8000-00000000000A', B = '1F0A1B2C-0000-4000-8000-00000000000B'
+    await assertSucceeds(setDoc(doc(friend(), 'members/friend'), { name: '친구', beanCount: 2 }))
+    await assertSucceeds(mark(A, { liked: true }))
+    await assertSucceeds(mark(A, { score: 4 }))
+    await assertSucceeds(mark(B, { score: 2 }))
+    await assertFails(setDoc(doc(friend(), 'members/admin'), { marks: { b1: { score: 1 } } }, { merge: true }))
+    expect((await getDoc(doc(admin(), 'members/friend'))).data()).toEqual({ name: '친구', beanCount: 2, marks: { [A]: { liked: true, score: 4, at: 't' }, [B]: { score: 2, at: 't' } } })
   })
   it('AI usage documents are dated', async () => {
     await assertFails(setDoc(doc(friend(), 'usage/junk'), { count: increment(1) }, { merge: true }))

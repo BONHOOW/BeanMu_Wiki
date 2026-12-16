@@ -349,6 +349,38 @@ final class UserJourneyTests: XCTestCase {
         XCTAssertFalse(app.buttons["startTimer"].exists)
     }
 
+    /// 원두 문서에서 별점·즐겨찾기 → 목록 행에 ♥ ★4 → 별점순 → 즐겨찾기만 보기(제목이 바뀌고 다른 원두는 빠짐)
+    func testMarkBeanSortAndFilter() {
+        app.launchArguments.append("-seed")
+        app.launch()
+        let row = element(containing: "에티오피아 예가체프 G1"), other = element(containing: "BLACK")
+        XCTAssertTrue(row.waitForExistence(timeout: 5) && other.exists)
+        func pickSort(_ name: String) {
+            app.buttons["sortMenu"].firstMatch.tap()
+            let item = app.buttons[name].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 3)); item.tap()
+        }
+        pickSort("즐겨찾기만")
+        XCTAssertTrue(element(containing: "즐겨찾기한 원두가 없어요").waitForExistence(timeout: 3))
+        pickSort("즐겨찾기만")
+        XCTAssertTrue(row.waitForExistence(timeout: 3))
+        row.tap()
+        let four = app.buttons["원두 별점 4점"], like = app.buttons["likeButton"]
+        XCTAssertTrue(four.waitForExistence(timeout: 3))
+        four.tap(); like.tap()
+        XCTAssertTrue(four.isSelected && like.isSelected)
+        shot("typed-mark-bean")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(elements(containing: "에티오피아 예가체프 G1", "즐겨찾기, 별점 4점").firstMatch.waitForExistence(timeout: 3))
+        pickSort("별점순")
+        shot("typed-mark-list")
+        pickSort("즐겨찾기만")
+        XCTAssertTrue(app.navigationBars["즐겨찾기"].waitForExistence(timeout: 3))
+        XCTAssertTrue(row.exists && other.waitForNonExistence(timeout: 3))
+        shot("typed-mark-liked")
+        pickSort("최신순")   // 정렬은 기기에 남는다 → 다른 테스트를 위해 되돌림
+    }
+
     func testOpenBrewCardFromDetail() {
         app.launchArguments.append("-seed")
         app.launch()

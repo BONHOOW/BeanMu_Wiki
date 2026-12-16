@@ -77,7 +77,7 @@ import SwiftData
     @discardableResult static func insert(_ dtos: [Snapshot.BeanDTO], into context: ModelContext) -> [Bean] {
         dtos.map { dto in
             let bean = Bean(); bean.uuid = dto.uuid; bean.createdAt = dto.createdAt; bean.updatedAt = dto.updatedAt
-            dto.apply(to: bean); context.insert(bean)
+            dto.apply(to: bean); dto.applyMark(to: bean); context.insert(bean)
             for b in dto.brews {
                 let brew = Brew(); brew.uuid = b.uuid; brew.updatedAt = b.updatedAt; b.apply(to: brew)
                 context.insert(brew); brew.bean = bean

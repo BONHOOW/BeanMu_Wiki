@@ -46,18 +46,22 @@ enum AIRecipe {
         URL(string: "https://firestore.googleapis.com/v1/projects/\(try await loadConfig().projectId)/databases/(default)/documents/members/\(uid)?\(query)")!
     }
 
-    /// 회원 문서의 equipment(없으면 기본)
-    static func loadEquipment(_ auth: GoogleAuth) async throws -> Equipment {
-        let (token, uid) = try await firebaseUser(auth)
-        var req = URLRequest(url: try await memberURL(uid, "mask.fieldPaths=equipment"), cachePolicy: .reloadIgnoringLocalCacheData)
+    /// 회원 문서의 한 칸(map). 문서나 칸이 없으면 nil
+    static func memberField(_ key: String, uid: String, token: String) async throws -> [String: Any]? {
+        var req = URLRequest(url: try await memberURL(uid, "mask.fieldPaths=\(key)"), cachePolicy: .reloadIgnoringLocalCacheData)
         req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
         do {
             let doc = try JSONSerialization.jsonObject(with: try await send(req)) as? [String: Any]
-            let fields = doc?["fields"] as? [String: Any]
-            return Equipment(saved: fields?["equipment"].map(FirestoreSync.plain) as? [String: Any])
+            return (doc?["fields"] as? [String: Any])?[key].map(FirestoreSync.plain) as? [String: Any]
         } catch let e as HTTPFailure where e.status == 404 {
-            return Equipment(saved: nil)
+            return nil
         }
+    }
+
+    /// 회원 문서의 equipment(없으면 기본)
+    static func loadEquipment(_ auth: GoogleAuth) async throws -> Equipment {
+        let (token, uid) = try await firebaseUser(auth)
+        return Equipment(saved: try await memberField("equipment", uid: uid, token: token))
     }
 
     /// equipment 필드만 바꾼다(updateMask) — 마스크 없이 쓰면 회원 문서 전체(이름·사진·원두 수)가 지워진다.

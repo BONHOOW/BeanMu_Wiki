@@ -4,14 +4,14 @@ import { useMemo, useState } from 'react'
 import { BackLink, useLive, useLoad, useTitle } from './App'
 import { Sheet } from './BeanDialogs'
 import { ImportDialog, type ImportResult, openImport, useAi } from './ImportPage'
-import { FlavorDots, RoastBar } from './BeanViews'
-import { auth, getMember, watchBeans, watchEquipment } from './firebase'
+import { FlavorDots, MarkBadge, RoastBar } from './BeanViews'
+import { auth, getMember, watchBeans, watchEquipment, watchMarks } from './firebase'
 import {
-  type Bean, type BeanSort, type Brew, type Equipment, GRINDERS, ROAST_LEVELS, countryParts, countryText, finalRatioText, flagged, gramsText,
+  BEAN_SORTS, type Bean, type BeanSort, type Brew, type Equipment, GRINDERS, type Marks, NO_MARKS, ROAST_LEVELS, countryParts, countryText, finalRatioText, flagged, gramsText,
   ratioText, recipeCards, dripperSiblings, sortBeans, splitGrind,
 } from './model'
 
-/** 필터 키: all | hot | iced | recipes | single | blend | r:<로스터리> | c:<국가> | l:<배전도> */
+/** 필터 키: all | liked | hot | iced | recipes | single | blend | r:<로스터리> | c:<국가> | l:<배전도> */
 type Facet = string
 interface FacetItem { key: Facet; label: string; count: number; indent?: boolean }
 
@@ -21,12 +21,13 @@ const tally = (names: string[]) => {
   return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko'))
 }
 
-function facetGroups(beans: Bean[]): [string, FacetItem[]][] {
+function facetGroups(beans: Bean[], marks: Marks): [string, FacetItem[]][] {
   const rc = (iced: boolean) => beans.reduce((n, b) => n + recipeCards(b, iced).length, 0)
   const levels = ROAST_LEVELS.map(([n]) => [n, beans.filter((b) => b.roastLevel === n).length] as const).filter(([, c]) => c)
   return [
     ['라이브러리', [
       { key: 'all', label: '전체 원두', count: beans.length },
+      { key: 'liked', label: '즐겨찾기', count: beans.filter((b) => marks[b.id]?.liked).length },
       { key: 'recipes', label: '레시피', count: rc(true) + rc(false) },
       { key: 'iced', label: 'ICED', count: rc(true), indent: true },
       { key: 'hot', label: 'HOT', count: rc(false), indent: true },
@@ -41,7 +42,8 @@ function facetGroups(beans: Bean[]): [string, FacetItem[]][] {
   ].filter(([, items]) => (items as FacetItem[]).length) as [string, FacetItem[]][]
 }
 
-function applyFacet(beans: Bean[], f: Facet): Bean[] {
+function applyFacet(beans: Bean[], f: Facet, marks: Marks): Bean[] {
+  if (f === 'liked') return beans.filter((b) => marks[b.id]?.liked)
   if (f === 'single') return beans.filter((b) => !b.isBlend)
   if (f === 'blend') return beans.filter((b) => b.isBlend)
   if (f.startsWith('r:')) return beans.filter((b) => b.roaster === f.slice(2))
@@ -72,7 +74,7 @@ function FacetList({ groups, current, onPick }: { groups: [string, FacetItem[]][
 
 /** 정렬은 이 브라우저에 기억(앱은 기기마다 @AppStorage). 기본 최신순 */
 function useSort(): [BeanSort, (s: BeanSort) => void] {
-  const [sort, set] = useState<BeanSort>(() => { try { return localStorage.getItem('beanSort') === 'name' ? 'name' : 'recent' } catch { return 'recent' } })
+  const [sort, set] = useState<BeanSort>(() => { try { return BEAN_SORTS.find(([k]) => k === localStorage.getItem('beanSort'))?.[0] ?? 'recent' } catch { return 'recent' } })
   return [sort, (s) => { set(s); try { localStorage.setItem('beanSort', s) } catch { /* 저장 못 하면 이번만 */ } }]
 }
 
@@ -81,6 +83,7 @@ export function Library({ uid, user, facet }: { uid: string; user?: User; facet:
   const own = !!user
   const [member] = useLoad(() => (own ? Promise.resolve(null) : getMember(uid)), [uid])
   const [list, err] = useLive<Bean[]>((next, fail) => watchBeans(uid, next, fail), [uid])
+  const [marks = NO_MARKS] = useLive<Marks>(watchMarks(uid), [uid])   // 팀원 원두는 그 팀원이 남긴 ♥·별점
   const data = list && ([member ?? null, list] as const)
   const [q, setQ] = useState('')
   const [sort, setSort] = useSort()
@@ -90,12 +93,12 @@ export function Library({ uid, user, facet }: { uid: string; user?: User; facet:
   const [done, setDone] = useState<ImportResult | null>(null)
   const base = own ? '#/' : `#/m/${uid}`
   const beans = data?.[1] ?? []
-  const groups = useMemo(() => facetGroups(beans), [beans])
+  const groups = useMemo(() => facetGroups(beans, marks), [beans, marks])
   const shown = useMemo(() => {
     const key = q.trim().toLowerCase()
-    return sortBeans(applyFacet(beans, facet)
-      .filter((b) => !key || [b.name, b.roaster, b.country, b.region, b.process, ...b.cupNotes].join(' ').toLowerCase().includes(key)), sort)
-  }, [beans, facet, q, sort])
+    return sortBeans(applyFacet(beans, facet, marks)
+      .filter((b) => !key || [b.name, b.roaster, b.country, b.region, b.process, ...b.cupNotes].join(' ').toLowerCase().includes(key)), sort, marks)
+  }, [beans, facet, q, sort, marks])
 
   if (err) return <p className="error">{err}</p>
   if (!data) return <p className="muted">불러오는 중…</p>
@@ -148,8 +151,8 @@ export function Library({ uid, user, facet }: { uid: string; user?: User; facet:
         <div className="searchbar">
           <input type="search" placeholder="원두, 로스터리, 원산지, 가공, 컵노트" value={q} onChange={(e) => setQ(e.target.value)} aria-label="검색" />
           <div className="seg sort" role="group" aria-label="정렬">
-            {([['recent', '최신순'], ['name', '이름순']] as const).map(([k, label]) => (
-              <button key={k} className={sort === k ? 'on' : ''} aria-pressed={sort === k} onClick={() => setSort(k as BeanSort)}>{label}</button>
+            {BEAN_SORTS.map(([k, label]) => (
+              <button key={k} className={sort === k ? 'on' : ''} aria-pressed={sort === k} onClick={() => setSort(k)}>{label}</button>
             ))}
           </div>
         </div>
@@ -157,14 +160,14 @@ export function Library({ uid, user, facet }: { uid: string; user?: User; facet:
 
         {recipeMode
           ? <RecipeList uid={uid} beans={shown} servings={facet === 'hot' ? [false] : facet === 'iced' ? [true] : [true, false]} />
-          : <BeanRows uid={uid} beans={shown} />}
-        {shown.length === 0 && <p className="muted">조건에 맞는 원두가 없습니다.</p>}
+          : <BeanRows uid={uid} beans={shown} marks={marks} />}
+        {shown.length === 0 && <p className="muted">{facet === 'liked' && !q ? (own ? '아직 즐겨찾기한 원두가 없어요. 원두를 열고 ♡ 즐겨찾기를 누르면 여기에 모입니다.' : '즐겨찾기한 원두가 없어요.') : '조건에 맞는 원두가 없습니다.'}</p>}
       </section>
     </div>
   )
 }
 
-function BeanRows({ uid, beans }: { uid: string; beans: Bean[] }) {
+function BeanRows({ uid, beans, marks }: { uid: string; beans: Bean[]; marks: Marks }) {
   if (!beans.length) return null
   return (
     <div className="list">
@@ -172,7 +175,7 @@ function BeanRows({ uid, beans }: { uid: string; beans: Bean[] }) {
         return (
           <a key={b.id} className="row bean" href={`#/m/${uid}/b/${b.id}`}>
             <span className="grow">
-              <b>{b.name}</b>{b.isBlend && <span className="pill">블렌드</span>}
+              <b>{b.name}</b>{b.isBlend && <span className="pill">블렌드</span>} <MarkBadge mark={marks[b.id]} />
               <span className="muted small block">{[b.roaster, countryText(b), b.process].filter(Boolean).join(' · ')}</span>
               <FlavorDots notes={b.cupNotes} />
             </span>

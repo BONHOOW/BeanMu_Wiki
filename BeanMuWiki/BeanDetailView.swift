@@ -125,6 +125,7 @@ struct BeanDetailView: View {
                 .background(Color.cardTint, in: .capsule)
             }
             if !bean.cupNotes.isEmpty { FlavorChips(tags: bean.cupNotes) }
+            if readOnly { MarkBadge(bean: bean) } else { MarkBar(bean: bean) }
         }
         #if os(macOS)
         return HStack(alignment: .top, spacing: Theme.s16) {
@@ -296,6 +297,71 @@ struct BeanDetailView: View {
         }
     }
     #endif
+}
+
+/// 내 원두의 별점·즐겨찾기(웹 MarkBar와 같음). 같은 별을 다시 누르면 별점 지움
+private struct MarkBar: View {
+    let bean: Bean
+
+    var body: some View {
+        FlowLayout(spacing: Theme.s8) {
+            HStack(spacing: 0) {
+                Text("별점").font(.subheadline).foregroundStyle(Color.muted).padding(.trailing, Theme.s4)
+                ForEach(1...5, id: \.self) { i in
+                    Button { bean.mark(score: bean.score == i ? 0 : i) } label: {
+                        Image(systemName: "star.fill").font(.title3)
+                            .foregroundStyle(i <= bean.score ? Color.cherry : Color.hairline)
+                            .frame(width: side - 4, height: side).contentShape(.rect)   // 폭 393pt(아이폰 14 Pro)에서 즐겨찾기와 한 줄
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("원두 별점 \(i)점")
+                    .accessibilityAddTraits(i == bean.score ? .isSelected : [])
+                }
+            }
+            Button { bean.mark(liked: !bean.liked) } label: {
+                Label { Text("즐겨찾기").foregroundStyle(Color.ink) } icon: {
+                    Image(systemName: bean.liked ? "heart.fill" : "heart").foregroundStyle(bean.liked ? Color.cherry : Color.muted)
+                }
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, Theme.s12).frame(height: side)
+                .background(bean.liked ? Color.cherry.opacity(0.1) : Color.card, in: .capsule)
+                .overlay(Capsule().strokeBorder(bean.liked ? Color.cherry.opacity(0.45) : Color.hairline))
+                .contentShape(.capsule)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("likeButton")
+            .accessibilityAddTraits(bean.liked ? .isSelected : [])
+        }
+    }
+
+    #if os(macOS)
+    private let side: CGFloat = 28
+    #else
+    private let side: CGFloat = 44
+    #endif
+}
+
+/// 목록·팀원 원두의 ♥ ★4. 표시가 없으면 아무것도 안 그림
+struct MarkBadge: View {
+    let bean: Bean
+
+    var body: some View {
+        if bean.liked || bean.score > 0 {
+            HStack(spacing: Theme.s4) {
+                if bean.liked { Image(systemName: "heart.fill").foregroundStyle(Color.cherry) }
+                if bean.score > 0 {
+                    HStack(spacing: 1) {
+                        Image(systemName: "star.fill").foregroundStyle(Color.cherry)
+                        Text("\(bean.score)").fontWeight(.semibold).foregroundStyle(rowTitle).monospacedDigit()
+                    }
+                }
+            }
+            .font(.caption)
+            .fixedSize()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel([bean.liked ? "즐겨찾기" : nil, bean.score > 0 ? "별점 \(bean.score)점" : nil].compactMap { $0 }.joined(separator: ", "))
+        }
+    }
 }
 
 /// 평점 ★ 5개 (채움 cherry, 빈 별 hairline)
