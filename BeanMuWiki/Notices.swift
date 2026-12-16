@@ -68,7 +68,7 @@ enum Notices {
     /// 캐시 없이 받는다. 배포 전(404)·오프라인·깨진 JSON이면 조용히 빈 목록
     static func fetch() async -> [Notice] {
         #if DEBUG
-        if debug { return [sample] }
+        if debug { return [sample, Notice(id: "debug-old", title: "지난 공지", date: "2026-12-01", body: "지난 공지 내용")] }
         #endif
         let req = URLRequest(url: AIRecipe.site.appending(path: "notices.json"), cachePolicy: .reloadIgnoringLocalCacheData)
         guard let (data, res) = try? await URLSession.shared.data(for: req), (res as? HTTPURLResponse)?.statusCode == 200 else { return [] }
@@ -99,8 +99,11 @@ struct NoticeSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: Theme.s32) {
-                    ForEach(batch.shown) { NoticeView(notice: $0) }
+                VStack(alignment: .leading, spacing: Theme.s24) {
+                    ForEach(batch.shown) { n in
+                        if n.id != batch.shown.first?.id { Divider().overlay(Color.hairline) }
+                        NoticeView(notice: n, open: n.id == batch.shown.first?.id)
+                    }
                 }
                 .padding(Theme.s24)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -121,28 +124,46 @@ struct NoticeSheet: View {
     }
 }
 
-/// 공지 한 건: 날짜·큰 제목·요약 → 소제목마다 카드(항목 이름 굵게 · 설명 · '어디서') → 맨 아래 안내. sections가 없으면 body(예전 형식)
+/// 공지 한 건: 날짜·큰 제목·요약 → 소제목마다 카드(항목 이름 굵게 · 설명 · '어디서') → 맨 아래 안내. sections가 없으면 body(예전 형식).
+/// 가장 새 공지만 펼치고 지난 공지는 날짜·제목만(사용자 요청 2026-12-16) — 머리를 누르면 펼침·접힘. 웹 NoticeItem과 같음
 struct NoticeView: View {
     let notice: Notice
+    @State var open: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.s24) {
             VStack(alignment: .leading, spacing: 6) {
-                if let date = notice.dateLabel { Text(date).font(.caption.weight(.semibold)).foregroundStyle(Color.brand) }
-                Text(notice.title).font(.title2.bold()).foregroundStyle(Color.ink).fixedSize(horizontal: false, vertical: true)
-                if let summary = notice.summary { Text(summary).font(.subheadline).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true) }
+                Button { open.toggle() } label: {
+                    HStack(spacing: Theme.s12) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            if let date = notice.dateLabel { Text(date).font(.caption.weight(.semibold)).foregroundStyle(Color.brand) }
+                            Text(notice.title).font(open ? .title2.bold() : .body.weight(.semibold)).foregroundStyle(Color.ink)
+                                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: open ? "chevron.up" : "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted).accessibilityHidden(true)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(open ? "펼쳐짐" : "접힘")
+                if open, let summary = notice.summary { Text(summary).font(.subheadline).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true) }
             }
-            if let sections = notice.sections, !sections.isEmpty {
-                ForEach(sections.indices, id: \.self) { i in section(sections[i]) }
-            } else if let body = notice.body {
-                Text(body.memoAttributed).lineSpacing(4).foregroundStyle(Color.ink)
-            }
-            if let note = notice.note {
-                Label { Text(note.memoAttributed) } icon: { Image(systemName: "info.circle") }
-                    .font(.footnote).foregroundStyle(Color.ink)
-                    .padding(Theme.s12).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.cardTint, in: .rect(cornerRadius: Theme.chip))
-            }
+            if open { content }
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        if let sections = notice.sections, !sections.isEmpty {
+            ForEach(sections.indices, id: \.self) { i in section(sections[i]) }
+        } else if let body = notice.body {
+            Text(body.memoAttributed).lineSpacing(4).foregroundStyle(Color.ink)
+        }
+        if let note = notice.note {
+            Label { Text(note.memoAttributed) } icon: { Image(systemName: "info.circle") }
+                .font(.footnote).foregroundStyle(Color.ink)
+                .padding(Theme.s12).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.cardTint, in: .rect(cornerRadius: Theme.chip))
         }
     }
 

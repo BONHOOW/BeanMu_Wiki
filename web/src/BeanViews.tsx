@@ -318,6 +318,7 @@ function RecipeCard({ bean, first, showServing, myGrinders, onCalibrate, onResto
 
 /** 마실 양·원두를 직접 적으면 물·얼음·단계 g를 다시 계산(사용자 요청 2026-12-16). 앱 PortionPicker와 같은 구성, 저장하지 않음 */
 function PortionPicker({ brew, plan, portion, onChange }: { brew: Brew; plan: Brew; portion: Portion; onChange: (p: Portion) => void }) {
+  const [open, setOpen] = useState(false)   // 입력 칸은 평소 접어 둠(사용자 요청 2026-12-16), 농도는 늘 보임
   const total = totalGrams(plan), fixed = fixesRatio(portion)
   const field = (key: 'ml' | 'dose', label: string, unit: string, now: number | null) => (
     <label>
@@ -332,7 +333,8 @@ function PortionPicker({ brew, plan, portion, onChange }: { brew: Brew; plan: Br
   const bypass = !plan.isIced && total !== null ? total - plan.waterGrams! : 0   // 위 '물'엔 안 들어가는 온수 — 450을 적었는데 물 360g만 보이던 것
   return (
     <div className="portion">
-      <div className="amounts">{field('ml', '용량', 'ml', total)}{field('dose', '원두', 'g', plan.doseGrams)}</div>
+      <button className="link more" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? '입력 칸 접기' : '용량·원두 직접 입력'}</button>
+      {open && <div className="amounts">{field('ml', '용량', 'ml', total)}{field('dose', '원두', 'g', plan.doseGrams)}</div>}
       <div className="seg" role="group" aria-label="농도">
         {STRENGTHS.map(([k, label]) => {
           const on = (fixed ? 'normal' : portion.strength) === k

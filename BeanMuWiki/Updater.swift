@@ -10,12 +10,12 @@ enum AppUpdater {
     static let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
 }
 
-/// 앱 메뉴 항목 — 확인 중엔 비활성 (Sparkle 문서 SwiftUI 예제)
+/// 앱 메뉴·설정 창 — 확인 중엔 비활성 (Sparkle 문서 SwiftUI 예제)
 struct CheckForUpdatesView: View {
     @StateObject private var model = CheckForUpdatesModel(updater: AppUpdater.controller.updater)
 
     var body: some View {
-        Button("업데이트 확인…") { AppUpdater.controller.updater.checkForUpdates() }
+        Button("업데이트 확인…", systemImage: "arrow.down.circle") { AppUpdater.controller.updater.checkForUpdates() }
             .disabled(!model.canCheckForUpdates)
     }
 }

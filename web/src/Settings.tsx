@@ -23,31 +23,34 @@ const writeSeen = (ids: string[]) => { try { localStorage.setItem(SEEN, JSON.str
 /** "2026-12-10" → "12월 10일" */
 const dateLabel = (d?: string) => { const p = d?.split('-').map(Number); return p?.length === 3 && p.every((x) => x > 0) ? `${p[1]}월 ${p[2]}일` : d }
 
-/** 공지 한 건: 날짜·큰 제목·요약 → 소제목마다 카드(항목 이름 굵게·설명·어디서) → 안내. 글 한 덩어리라 읽기 어렵다는 피드백(2026-12-10) */
-export function NoticeItem({ n }: { n: Notice }) {
+/** 공지 한 건: 날짜·큰 제목·요약 → 소제목마다 카드(항목 이름 굵게·설명·어디서) → 안내. 글 한 덩어리라 읽기 어렵다는 피드백(2026-12-10).
+ *  가장 새 공지만 펼치고(open) 지난 공지는 날짜·제목만(사용자 요청 2026-12-16). 앱 NoticeView와 같음 */
+export function NoticeItem({ n, open }: { n: Notice; open: boolean }) {
   return (
-    <article className="notice">
-      <header>
+    <details className="notice" open={open}>
+      <summary>
         {n.date && <span className="notice-date">{dateLabel(n.date)}</span>}
         <h3>{n.title}</h3>
+      </summary>
+      <div className="notice-body">
         {n.summary && <p className="muted">{n.summary}</p>}
-      </header>
-      {n.sections?.length ? n.sections.map((s) => (
-        <section key={s.title}>
-          <h4>{s.title}</h4>
-          <ul className="notice-items">
-            {s.items.map((it) => (
-              <li key={it.title}>
-                <b>{it.title}</b>
-                {it.text && <p dangerouslySetInnerHTML={{ __html: memoHtml(it.text) }} />}
-                {it.path && <span className="path">↳ {it.path}</span>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )) : n.body && <div className="memo" dangerouslySetInnerHTML={{ __html: memoHtml(n.body) }} />}
-      {n.note && <p className="notice-note" dangerouslySetInnerHTML={{ __html: memoHtml(n.note) }} />}
-    </article>
+        {n.sections?.length ? n.sections.map((s) => (
+          <section key={s.title}>
+            <h4>{s.title}</h4>
+            <ul className="notice-items">
+              {s.items.map((it) => (
+                <li key={it.title}>
+                  <b>{it.title}</b>
+                  {it.text && <p dangerouslySetInnerHTML={{ __html: memoHtml(it.text) }} />}
+                  {it.path && <span className="path">↳ {it.path}</span>}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )) : n.body && <div className="memo" dangerouslySetInnerHTML={{ __html: memoHtml(n.body) }} />}
+        {n.note && <p className="notice-note" dangerouslySetInnerHTML={{ __html: memoHtml(n.note) }} />}
+      </div>
+    </details>
   )
 }
 
@@ -61,7 +64,7 @@ export function NoticeModal() {
   const close = () => { writeSeen([...new Set([...(readSeen() ?? []), ...all.map((n) => n.id)])]); setShow([]) }
   return (
     <Sheet title="새로워진 점" onClose={close}>
-      {show.map((n) => <NoticeItem key={n.id} n={n} />)}
+      {show.map((n, i) => <NoticeItem key={n.id} n={n} open={i === 0} />)}
       <p className="muted small">지난 소식은 위쪽 <b>공지</b> 탭에서 모아 볼 수 있어요.</p>
       <div className="sheet-foot end"><button className="primary" onClick={close}>확인</button></div>
     </Sheet>

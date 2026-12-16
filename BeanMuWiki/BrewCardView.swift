@@ -416,6 +416,8 @@ struct PortionPicker: View {
     var showsCups = false        // 추출 카드만: 컵 프리셋과 얼음 정도
     private enum Field { case ml, dose }
     @FocusState private var focus: Field?
+    /// 입력 칸은 평소 접어 둔다(사용자 요청 2026-12-16 "기본적으론 가려져있고 버튼 누르면 나오게"). 농도는 늘 보임
+    @State private var open = false
 
     /// 자주 쓰는 컵 (ml)
     static let cups = ["355", "473", "591"]
@@ -425,7 +427,13 @@ struct PortionPicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.s8) {
-            HStack(alignment: .bottom, spacing: Theme.s8) {
+            Button(open ? "입력 칸 접기" : "용량·원두 직접 입력") { open.toggle(); focus = nil }
+                .font(.subheadline).buttonStyle(.borderless).foregroundStyle(Color.brand)
+                #if os(iOS)
+                .frame(minHeight: 44)
+                #endif
+                .accessibilityIdentifier("portionToggle")
+            if open { HStack(alignment: .bottom, spacing: Theme.s8) {
                 // 직접 적은 용량은 완성 음료 양 — 컵에서 얼음을 빼는 계산은 컵 프리셋에서만
                 input("용량", unit: "ml", text: Binding(get: { portion.ml }, set: { if $0 != portion.ml { portion.ml = $0; portion.ice = .recipeOnly } }),
                       prompt: plan.totalGrams, field: .ml, id: "mlField")
@@ -437,7 +445,7 @@ struct PortionPicker: View {
                         .accessibilityIdentifier("portionDone")
                 }
                 #endif
-            }
+            } }
             if showsCups {
                 labeled("컵") {
                     Picker("컵", selection: Binding(get: { portion.ml }, set: { pick(cup: $0) })) {
@@ -471,6 +479,8 @@ struct PortionPicker: View {
                     .accessibilityIdentifier("resetPortion")
             }
         }
+        // 원두 문서에서 적은 값을 들고 온 추출 카드는 펼쳐서 — 왜 양이 다른지 보이게(컵 프리셋은 피커가 보여 준다)
+        .onAppear { if !portion.dose.isEmpty || !(portion.ml.isEmpty || Self.cups.contains(portion.ml)) { open = true } }
     }
 
     /// 컵을 새로 고르면 얼음은 '보통'부터('가득'이 기본이면 처음부터 자기 경고가 떴다). 컵끼리 바꿀 땐 고른 얼음 유지

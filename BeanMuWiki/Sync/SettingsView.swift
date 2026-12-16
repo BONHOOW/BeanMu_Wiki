@@ -70,6 +70,9 @@ struct SettingsView: View {
                 }
             }
             Section {
+                #if os(macOS)
+                CheckForUpdatesView()   // 메뉴 막대에만 있어 못 찾음(사용자 제보 2026-12-16 "업데이트확인이 없다")
+                #endif
                 Button("업데이트 소식", systemImage: "sparkles") { Task { await showNotices() } }
                     .accessibilityIdentifier("showNotices")
                 Link(destination: URL(string: "https://beanmuwiki-bf8c7.web.app/#/feedback")!) {

@@ -419,7 +419,13 @@ final class UserJourneyTests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.tap()
         let ml = app.textFields["mlField"], dose = app.textFields["portionDoseField"]
-        scrollTo(ml)
+        let toggle = app.buttons["portionToggle"]
+        scrollTo(toggle)
+        XCTAssertFalse(ml.exists)   // 평소엔 접혀 있고 농도만 보인다
+        XCTAssertTrue(app.descendants(matching: .any)["strengthPicker"].exists)
+        shot("typed-closed")
+        toggle.tap()
+        XCTAssertTrue(ml.waitForExistence(timeout: 3))
         XCTAssertTrue(element(containing: "얼음 120g").exists)
         ml.tap(); ml.typeText("450")
         XCTAssertTrue(element(containing: "얼음 180g").waitForExistence(timeout: 3))   // 300 → 450, 비율 그대로
@@ -508,6 +514,14 @@ final class UserJourneyTests: XCTestCase {
         scrollTo(again)
         again.tap()
         XCTAssertTrue(ok.waitForExistence(timeout: 5))
+        // 모아 보기: 가장 새 것만 펼쳐지고 지난 공지는 제목만 → 누르면 펼쳐진다
+        XCTAssertTrue(element(containing: "12월 10일 업데이트 소식이에요").exists)
+        XCTAssertFalse(app.staticTexts["지난 공지 내용"].exists)
+        shot("typed-notice")
+        let old = app.buttons.matching(NSPredicate(format: "label CONTAINS '지난 공지'")).firstMatch
+        scrollTo(old)
+        old.tap()
+        XCTAssertTrue(app.staticTexts["지난 공지 내용"].waitForExistence(timeout: 3))
         ok.tap()
         XCTAssertTrue(ok.waitForNonExistence(timeout: 3))
         XCTAssertTrue(again.exists)   // 설정으로 돌아옴

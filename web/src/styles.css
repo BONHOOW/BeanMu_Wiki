@@ -433,12 +433,16 @@ body:has(.aipill) .toast { bottom: 104px; }
 .settings .equip { border: none; padding: 0; }
 .settings .equip summary { display: none; }   /* 설정에선 늘 펼침 — 접는 머리줄 없이 칩만 */
 /* 공지: 날짜·큰 제목·요약 → 소제목 + 항목 카드(이름·설명·어디서) → 안내 상자 */
-.notice { display: flex; flex-direction: column; gap: 20px; }
-.notice + .notice { margin-top: 28px; padding-top: 28px; border-top: 1px solid var(--line); }
-.notice header { display: flex; flex-direction: column; gap: 4px; }
+.notice-body { display: flex; flex-direction: column; gap: 20px; }
+.notice + .notice { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+.notice summary { list-style: none; position: relative; display: block; padding-right: 28px; cursor: pointer; }
+.notice summary::-webkit-details-marker { display: none; }
+.notice summary::after { content: ''; position: absolute; right: 6px; top: 50%; width: 7px; height: 7px; margin-top: -6px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .15s; }
+.notice[open] summary::after { transform: rotate(-135deg); margin-top: -2px; }
 .notice-date { font-size: 13px; font-weight: 600; color: var(--brand); }
 .notice h3 { margin: 0; font-size: 21px; line-height: 1.35; letter-spacing: -0.01em; text-wrap: balance; }
-.notice header p { margin: 2px 0 0; }
+.notice:not([open]) h3 { font-size: 16px; }
+.notice-body > .muted { margin: 4px 0 0; }
 .notice h4 { margin: 0 0 8px; font-size: 15px; }
 .notice-items { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); }
 .notice-items li { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; }
