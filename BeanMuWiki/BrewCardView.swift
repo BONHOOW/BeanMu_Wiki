@@ -7,12 +7,19 @@ import SwiftData
 struct DripperBrewCard: View {
     let brew: Brew
     @State private var picked: Brew?
+    @State private var portion: Portion      // 여기 둔다: 드리퍼를 바꿔도 적어 둔 용량·원두가 남게
     @State private var timer = BrewTimer()   // 여기 둔다: 드리퍼를 바꾸면 카드가 새로 만들어져(.id) 카드 안 타이머가 말없이 0:00이 됐다
+
+    /// portion = 원두 문서 카드에서 적어 둔 용량·원두·농도를 이어받는다
+    init(brew: Brew, portion: Portion = Portion()) {
+        self.brew = brew
+        _portion = State(initialValue: portion)
+    }
 
     var body: some View {
         let siblings = brew.bean?.dripperSiblings(of: brew) ?? [brew]
         let current = picked.flatMap { siblings.contains($0) ? $0 : nil } ?? brew
-        BrewCardView(brew: current, timer: timer).id(current)
+        BrewCardView(brew: current, timer: timer, portion: $portion).id(current)
             .safeAreaInset(edge: .top, spacing: 0) {
                 if siblings.count > 1, !timer.started {   // 추출 중엔 숨김 — 재는 도중 레시피가 바뀌면 단계가 안 맞는다
                     Picker("드리퍼", selection: Binding(get: { current }, set: { picked = $0 })) {
@@ -28,18 +35,20 @@ struct DripperBrewCard: View {
 }
 
 /// 원두 문서의 레시피 카드 — 웹 BeanViews RecipeCard와 같은 구성(2026-12-03 맞춤):
-/// 드리퍼 선택 → 서빙·★/최근 기록·평점 → 조건(시간 포함) → 그라인더 → 단계 → 노트 두 줄 + 더 보기 → 타이머로 추출
+/// 드리퍼 선택 → 서빙·★/최근 기록·평점 → 조건(시간 포함) → 그라인더 → 용량·원두·농도 → 단계 → 노트 두 줄 + 더 보기 → 타이머로 추출
 struct BeanRecipeCard: View {
     let first: Brew
     var showsServing = false   // 위에 ICED/HOT 탭이 없을 때(서빙이 하나뿐)만 카드에 서빙 칩
     @State private var picked: Brew?
     @State private var notesExpanded = false
+    @State private var portion = Portion()
     @State private var calibrating: Brew?   // AI 맛 보정 시트 (지금 고른 드리퍼의 레시피)
     @Environment(\.readOnly) private var readOnly   // 팀원 원두: 보정 없음
 
     var body: some View {
         let siblings = first.bean?.dripperSiblings(of: first) ?? [first]
         let brew = picked.flatMap { siblings.contains($0) ? $0 : nil } ?? first
+        let plan = portion.applied(to: brew)   // 보이는 양만. 평점·노트·보정은 원래 레시피(brew)로
         VStack(alignment: .leading, spacing: Theme.s12) {
             if siblings.count > 1 {
                 Picker("드리퍼", selection: Binding(get: { brew }, set: { picked = $0 })) {
@@ -69,12 +78,13 @@ struct BeanRecipeCard: View {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.s8) { serving; star }
                 VStack(alignment: .leading, spacing: Theme.s4) { serving; star }
             }
-            ConditionStrip(items: brew.conditionItems)
+            ConditionStrip(items: plan.conditionItems)
             if !brew.grindParts.isEmpty { GrindChips(parts: brew.grindParts) }
+            PortionPicker(brew: brew, plan: plan, portion: $portion)
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(brew.steps.indices, id: \.self) { i in
+                ForEach(plan.steps.indices, id: \.self) { i in
                     Divider().overlay(Color.hairline)
-                    StepRow(time: brew.steps[i].timeText, grams: brew.steps[i].grams.gramsText, note: brew.steps[i].note, state: .upcoming)
+                    StepRow(time: plan.steps[i].timeText, grams: plan.steps[i].grams.gramsText, note: plan.steps[i].note, state: .upcoming)
                 }
                 if !brew.steps.isEmpty, let end = brew.endSeconds {   // 단계 없는 레시피에 종료 행만 덩그러니 남지 않게
                     Divider().overlay(Color.hairline)
@@ -83,11 +93,12 @@ struct BeanRecipeCard: View {
             }
             if !brew.notes.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
+                    if !portion.isOriginal { PortionPicker.notesHint }
                     Text(brew.notes.memoAttributed).font(.subheadline).foregroundStyle(Color.muted).lineLimit(notesExpanded ? nil : 2)
                     Button(notesExpanded ? "접기" : "더 보기") { notesExpanded.toggle() }.font(.subheadline).buttonStyle(.borderless).tint(.brand)
                 }
             }
-            NavigationLink { DripperBrewCard(brew: brew) } label: {
+            NavigationLink { DripperBrewCard(brew: brew, portion: portion) } label: {
                 Label("타이머로 추출", systemImage: "timer").frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent).tint(.cta).controlSize(.large)
@@ -139,6 +150,7 @@ struct StepRow: View {
 struct BrewCardView: View {
     let brew: Brew
     let timer: BrewTimer   // DripperBrewCard가 가진다(드리퍼를 바꿔도 측정 유지)
+    @Binding var portion: Portion
     @State private var notesExpanded = false
     @State private var finishing = false
     @State private var confirmingReset = false
@@ -151,15 +163,8 @@ struct BrewCardView: View {
     @ScaledMetric(relativeTo: .largeTitle) private var targetSize: CGFloat = 64
     @ScaledMetric(relativeTo: .largeTitle) private var waitSize: CGFloat = 34
 
-    @State private var cupML: Int?            // nil = 레시피 그대로
-    @State private var iceFill = IceFill.some   // '가득'이 기본이면 처음부터 자기 경고가 떴다
-    @State private var strength = Strength.normal
-
-    /// 컵(양)과 농도를 적용한 사본을 본다 (타이머·단계표·기록 생성이 전부 이걸 읽는다). 컵은 비율 유지, 농도는 원두만 조정
-    private var plan: Brew {
-        let sized = cupML.map { brew.scaled(toTotal: Double($0) * (brew.isIced ? iceFill.factor : 1)) } ?? brew
-        return strength == .normal ? sized : sized.withDose(factor: strength.factor, variant: strength.variant)
-    }
+    /// 용량·원두·농도를 적용한 사본을 본다 (타이머·단계표·기록 생성이 전부 이걸 읽는다)
+    private var plan: Brew { portion.applied(to: brew) }
     private var steps: [PourStep] { plan.steps }
     private var endSeconds: Int? { brew.endSeconds }
     /// 단계 시작 시각 + 종료 시각. 인덱스 steps.count = 종료 행
@@ -171,12 +176,12 @@ struct BrewCardView: View {
             let phase = timer.started ? times.lastIndex { Double($0) <= elapsed } : nil
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    // 추출 중엔 조건·컵·농도를 한 줄로 접고 '지금' 패널을 맨 위로 — 주전자 앞에서 볼 건 다음 목표뿐
+                    // 추출 중엔 조건·용량·농도를 한 줄로 접고 '지금' 패널을 맨 위로 — 주전자 앞에서 볼 건 다음 목표뿐
                     if timer.started {
                         summary
                     } else {
                         header
-                        cupPicker
+                        PortionPicker(brew: brew, plan: plan, portion: $portion, showsCups: true)
                     }
                     nowPanel(elapsed: elapsed, phase: phase)
                     stepList(phase: phase)
@@ -185,6 +190,7 @@ struct BrewCardView: View {
                 .padding()
             }
             .scrollPosition($scroll)
+            .scrollDismissesKeyboard(.interactively)
             .background(Color.canvas)
             .sensoryFeedback(trigger: phase) { _, new in
                 new == steps.count && endSeconds != nil ? .success : .impact
@@ -274,71 +280,10 @@ struct BrewCardView: View {
 
     /// 추출 중 맨 위 한 줄: 원두 · 드리퍼 · 컵 · 원두 g · 비율 · 온도. 분쇄는 이미 끝난 일이라 뺀다
     private var summary: some View {
-        let parts = [brew.bean?.name, plan.methodVariantLabel, cupML.map { "\($0)ml" }, plan.doseGrams.map { "원두 " + $0.gramsText }, plan.ratioText, plan.waterTempC.map { "\($0)℃" }]
+        let parts = [brew.bean?.name, plan.methodVariantLabel, portion.mlValue.map { "\($0.formatted(.number.grouping(.never)))ml" }, plan.doseGrams.map { "원두 " + $0.gramsText }, plan.ratioText, plan.waterTempC.map { "\($0)℃" }]
         return Text(parts.compactMap { $0 }.joined(separator: " · "))
             .font(.subheadline).monospacedDigit().foregroundStyle(Color.muted).lineLimit(2)
     }
-
-    /// 세그먼트 위 작은 라벨 — iOS 세그먼트 피커는 제목을 그리지 않아 "레시피 · 355 · 473"이 무엇인지 안 보였다(조건 셀과 같은 '라벨 위 · 값 아래')
-    private func labeled(_ title: String, @ViewBuilder _ picker: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: Theme.s4) {
-            Text(title).font(.caption).foregroundStyle(Color.muted)
-            picker().pickerStyle(.segmented).labelsHidden()
-        }
-    }
-
-    /// 컵 용량 + 얼음 정도 → 원두·물·얼음·단계 g를 비율 그대로 곱한다. 타이머가 돌기 시작하면 접힌다(summary).
-    private var cupPicker: some View {
-        VStack(alignment: .leading, spacing: Theme.s8) {
-            labeled("컵") {
-                Picker("컵", selection: $cupML) {
-                    Text("그대로").tag(Int?.none)
-                    ForEach(BrewCardView.cupPresets, id: \.self) { Text("\($0)ml").tag(Int?.some($0)) }
-                }
-                .accessibilityIdentifier("cupPicker")
-            }
-            if cupML != nil, brew.isIced {
-                labeled("얼음") {
-                    Picker("얼음", selection: $iceFill) {
-                        ForEach(IceFill.allCases, id: \.self) { Text($0.label).tag($0) }
-                    }
-                    .accessibilityIdentifier("iceFillPicker")
-                }
-            }
-            // 농도: 원두만 바꾼다 (연하게 ×0.75 = GPT '연하게' 버전과 같은 규칙). 기록하기를 누르면 변형 이름이 붙어 별도 ★로 남는다
-            labeled("농도") {
-                Picker("농도", selection: $strength) {
-                    ForEach(Strength.allCases, id: \.self) { Text($0.label).tag($0) }
-                }
-                .accessibilityIdentifier("strengthPicker")
-            }
-            if strength != .normal, let dose = plan.doseGrams {
-                let ratio = [plan.ratioText, plan.isIced ? plan.finalRatioText.map { "최종 " + $0 } : nil].compactMap { $0 }.joined(separator: " · ")
-                Text("원두 \(dose.gramsText) → \(ratio). 물·얼음·분쇄·온도는 그대로 — \(strength == .light ? "떫으면 한 눈금 굵게" : "텁텁하면 한 눈금 가늘게")")
-                    .font(.caption).foregroundStyle(Color.muted)
-            }
-            if cupML != nil, brew.totalGrams == nil {
-                Text(brew.isIced ? "이 레시피엔 얼음 g가 없어 컵 계산을 못 합니다 — 기록을 편집해 얼음 g를 넣으세요"
-                                 : "물 양이 없는 레시피는 컵 계산을 못 합니다")
-                    .font(.caption).foregroundStyle(Color.cherry)
-            } else if let cupML {
-                let dose = plan.doseGrams ?? 0
-                Text("\(cupML)ml → 음료 \((plan.totalGrams ?? 0).gramsText) · 원두 \(dose.gramsText)")
-                    .font(.subheadline).monospacedDigit().foregroundStyle(Color.muted)
-                if dose > brew.doseCap {
-                    Text(brew.method == "칼리타 101" ? "칼리타 101은 18g 넘기면 수위가 필터 위로 올라옵니다 — 두 번 나눠 내리거나 102를 쓰세요"
-                         : brew.method.contains("스위치") ? "스위치는 25g 넘기면 침지할 물이 드리퍼를 넘칩니다 — 두 번 나눠 내리세요"
-                         : "\(brew.method)는 30g 넘기면 드로우다운이 늘어집니다 — 두 번 나눠 내리세요")
-                        .font(.caption).foregroundStyle(Color.cherry)
-                } else if brew.isIced, iceFill == .full {
-                    Text("얼음이 가득이면 예상보다 더 녹습니다 — 얼음 5:5(진하게) 레시피가 맞습니다").font(.caption).foregroundStyle(Color.muted)
-                }
-            }
-        }
-    }
-
-    /// 자주 쓰는 컵 (ml). 직접 입력은 필요해지면 추가
-    static let cupPresets = [355, 473, 591]
 
     /// "지금" 패널: 카드 + 왼쪽 3pt brand 바
     private func nowPanel(elapsed: TimeInterval, phase: Int?) -> some View {
@@ -431,6 +376,7 @@ struct BrewCardView: View {
     private var notes: some View {
         if !brew.notes.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
+                if !portion.isOriginal { PortionPicker.notesHint }
                 Text(brew.notes.memoAttributed).lineLimit(notesExpanded ? nil : 2).foregroundStyle(Color.muted)
                 Button(notesExpanded ? "접기" : "더 보기") { notesExpanded.toggle() }.font(.subheadline).tint(.brand)
             }
@@ -459,6 +405,135 @@ struct BrewCardView: View {
         timer.pause()
         keepScreenAwake(false)
         finishing = brew.bean != nil
+    }
+}
+
+/// 용량·원두 입력 + 농도 — 원두 문서 카드와 추출 카드가 같이 쓴다(웹 BeanViews PortionPicker와 같은 구성).
+/// 12-03에 레시피를 원두 문서에 펼치면서 컵·농도가 '타이머로 추출' 뒤로 숨어 "사라졌네"가 됐다 → 레시피가 보이는 곳마다 둔다
+struct PortionPicker: View {
+    let brew: Brew, plan: Brew   // 원래 레시피, 적용한 사본
+    @Binding var portion: Portion
+    var showsCups = false        // 추출 카드만: 컵 프리셋과 얼음 정도
+    private enum Field { case ml, dose }
+    @FocusState private var focus: Field?
+
+    /// 자주 쓰는 컵 (ml)
+    static let cups = ["355", "473", "591"]
+    static var notesHint: some View {
+        Text("노트에 적힌 g은 원래 레시피 기준이에요").font(.caption).foregroundStyle(Color.muted)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.s8) {
+            HStack(alignment: .bottom, spacing: Theme.s8) {
+                // 직접 적은 용량은 완성 음료 양 — 컵에서 얼음을 빼는 계산은 컵 프리셋에서만
+                input("용량", unit: "ml", text: Binding(get: { portion.ml }, set: { if $0 != portion.ml { portion.ml = $0; portion.ice = .recipeOnly } }),
+                      prompt: plan.totalGrams, field: .ml, id: "mlField")
+                input("원두", unit: "g", text: $portion.dose, prompt: plan.doseGrams, field: .dose, id: "portionDoseField")
+                #if os(iOS)
+                // 숫자 키패드엔 닫는 키가 없다. 키보드 툴바에 두면 iOS 26+에서 떠 있는 버튼이 원두 칸을 덮어 눌리지 않았다 → 칸 옆에
+                if focus != nil {
+                    Button("완료") { focus = nil }.buttonStyle(.borderless).foregroundStyle(Color.brand).frame(minWidth: 44, minHeight: 44)
+                        .accessibilityIdentifier("portionDone")
+                }
+                #endif
+            }
+            if showsCups {
+                labeled("컵") {
+                    Picker("컵", selection: Binding(get: { portion.ml }, set: { pick(cup: $0) })) {
+                        Text("그대로").tag("")
+                        ForEach(Self.cups, id: \.self) { Text("\($0)ml").tag($0) }
+                        if !portion.ml.isEmpty, !Self.cups.contains(portion.ml) { Text("직접").tag(portion.ml) }
+                    }
+                    .accessibilityIdentifier("cupPicker")
+                }
+                if portion.mlValue != nil, brew.isIced {
+                    labeled("얼음") {
+                        Picker("얼음", selection: $portion.ice) {
+                            ForEach(IceFill.allCases, id: \.self) { Text($0.label).tag($0) }
+                        }
+                        .accessibilityIdentifier("iceFillPicker")
+                    }
+                }
+            }
+            // 기록하기를 누르면 변형 이름(연하게·진하게)이 붙어 별도 기록으로 남는다
+            labeled("농도") {
+                Picker("농도", selection: portion.fixesRatio ? .constant(.normal) : $portion.strength) {
+                    ForEach(Strength.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                .disabled(portion.fixesRatio)
+                .accessibilityIdentifier("strengthPicker")
+            }
+            captions
+            if !portion.isOriginal {
+                Button("레시피대로 되돌리기") { portion = Portion(); focus = nil }
+                    .font(.subheadline).buttonStyle(.borderless).foregroundStyle(Color.brand)   // 원두 문서의 ink 글자색이 tint를 덮는다
+                    .accessibilityIdentifier("resetPortion")
+            }
+        }
+    }
+
+    /// 컵을 새로 고르면 얼음은 '보통'부터('가득'이 기본이면 처음부터 자기 경고가 떴다). 컵끼리 바꿀 땐 고른 얼음 유지
+    private func pick(cup: String) {
+        if !Self.cups.contains(portion.ml) { portion.ice = .some }
+        portion.ml = cup
+        focus = nil
+    }
+
+    /// 조건 셀과 같은 '라벨 위 · 값 아래' — iOS 세그먼트 피커는 제목을 그리지 않는다
+    private func labeled(_ title: String, @ViewBuilder _ picker: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: Theme.s4) {
+            Text(title).font(.caption).foregroundStyle(Color.muted)
+            picker().pickerStyle(.segmented).labelsHidden()
+        }
+    }
+
+    private func input(_ title: String, unit: String, text: Binding<String>, prompt: Double?, field: Field, id: String) -> some View {
+        VStack(alignment: .leading, spacing: Theme.s4) {
+            Text(title).font(.caption).foregroundStyle(Color.muted)
+            HStack(spacing: Theme.s4) {
+                TextField("\(title) (\(unit))", text: text, prompt: Text(prompt?.formatted(.number.grouping(.never).precision(.fractionLength(0...1))) ?? "—"))
+                    .textFieldStyle(.plain).numericKeyboard()
+                    .font(.system(.body, design: .rounded).weight(.semibold)).monospacedDigit()
+                    .focused($focus, equals: field)
+                    .accessibilityIdentifier(id)
+                Text(unit).font(.subheadline).foregroundStyle(Color.muted)
+            }
+            .padding(.horizontal, Theme.s12).frame(minHeight: 44)
+            .background(Color.canvas, in: .rect(cornerRadius: Theme.chip))
+            .overlay(RoundedRectangle(cornerRadius: Theme.chip).strokeBorder(focus == field ? Color.brand : Color.hairline))
+            .contentShape(.rect)
+            .onTapGesture { focus = field }
+        }
+    }
+
+    @ViewBuilder private var captions: some View {
+        if portion.mlValue != nil, brew.totalGrams == nil {
+            note(brew.isIced ? "이 레시피엔 얼음 g가 없어 용량 계산을 못 합니다 — 기록을 편집해 얼음 g를 넣으세요" : "물 양이 없는 레시피는 용량 계산을 못 합니다")
+        } else if showsCups, let ml = portion.mlValue {
+            Text("\(ml.formatted(.number.grouping(.never)))ml → 음료 \((plan.totalGrams ?? 0).gramsText) · 원두 \((plan.doseGrams ?? 0).gramsText)")
+                .font(.subheadline).monospacedDigit().foregroundStyle(Color.muted)
+        }
+        if !portion.isOriginal, !plan.isIced, let water = plan.waterGrams, let bypass = plan.bypassGrams, let total = plan.totalGrams {
+            note("\(total.gramsText) = 물 \(water.gramsText) + 바이패스 온수 \(bypass.gramsText)")
+        }
+        if let text = portion.ratioNote(brew: brew, plan: plan) { note(text) }
+        if let dose = plan.doseGrams, !portion.isOriginal, dose > brew.doseCap {
+            note(brew.method == "칼리타 101" ? "칼리타 101은 18g 넘기면 수위가 필터 위로 올라옵니다 — 두 번 나눠 내리거나 102를 쓰세요"
+                 : brew.method.contains("스위치") ? "스위치는 25g 넘기면 침지할 물이 드리퍼를 넘칩니다 — 두 번 나눠 내리세요"
+                 : "\(brew.method)는 30g 넘기면 드로우다운이 늘어집니다 — 두 번 나눠 내리세요", warning: true)
+        } else if showsCups, portion.mlValue != nil, brew.isIced, portion.ice == .full {
+            note("얼음이 가득이면 예상보다 더 녹습니다 — 얼음 5:5(진하게) 레시피가 맞습니다")
+        }
+    }
+
+    /// cherry는 글자색 금지(대비 4.4:1) → 경고는 아이콘만 cherry
+    private func note(_ text: String, warning: Bool = false) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.s4) {
+            if warning { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.cherry).accessibilityHidden(true) }
+            Text(text).foregroundStyle(warning ? Color.ink : Color.muted)
+        }
+        .font(.caption)
     }
 }
 
@@ -556,6 +631,7 @@ struct ConditionStrip: View {
                 Text(item.label).font(.caption2).foregroundStyle(Color.muted)
                 Text(item.value).font(.system(.body, design: .rounded).weight(.semibold)).monospacedDigit().foregroundStyle(Color.ink)
             }
+            .accessibilityElement(children: .ignore).accessibilityLabel("\(item.label) \(item.value)")   // VoiceOver가 "얼음"·"120g"을 따로 읽던 것
         }
     }
 }

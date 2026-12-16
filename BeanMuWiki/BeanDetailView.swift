@@ -63,6 +63,7 @@ struct BeanDetailView: View {
             #endif
             .frame(maxWidth: .infinity)
         }
+        .scrollDismissesKeyboard(.interactively)
         .background(Color.canvas)
         .foregroundStyle(Color.ink)
         .navigationTitle(bean.name)

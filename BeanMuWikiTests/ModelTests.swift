@@ -343,6 +343,41 @@ struct ModelTests {
         #expect(strong.doseGrams == 24 && strong.steps.map(\.grams) == [60, 120, 180])   // 블룸 60, 중간은 60 + 65×(120/130)
     }
 
+    /// 용량·원두 직접 입력. 웹 model.test.ts 'applyPortion'과 같은 값 — 한쪽만 고치면 앱과 웹이 다른 양을 보여 준다
+    @Test func portionAppliesTypedAmounts() throws {
+        let brew = Brew()
+        brew.isIced = true; brew.doseGrams = 20; brew.waterGrams = 180; brew.iceGrams = 120
+        brew.steps = [.init(atSeconds: 0, grams: 50, note: "3~4 g/s · 블룸"), .init(atSeconds: 40, grams: 115, note: ""), .init(atSeconds: 80, grams: 180, note: "서버 얼음 120g 위에")]
+        func nums(_ p: Portion) -> [Double?] { let b = p.applied(to: brew); return [b.doseGrams, b.waterGrams, b.iceGrams] + b.steps.map(\.grams) }
+
+        #expect(Portion().applied(to: brew) === brew && Portion(ml: "0", dose: "-3").applied(to: brew) === brew && Portion(ml: "99999999999999999999").applied(to: brew) === brew)
+        #expect(nums(Portion(ml: "450")) == [30, 270, 180, 75, 173, 270])          // 용량만: 비율 그대로 ×1.5
+        #expect(nums(Portion(dose: "15")) == [15, 135, 90, 38, 86, 135])            // 원두만: 전부 ×0.75
+        #expect(nums(Portion(dose: "17,3")) == [17.3, 156, 104, 43, 99, 156])       // 적은 원두는 0.5g으로 반올림하지 않는다
+        #expect(nums(Portion(ml: "300", dose: "15")) == [15, 180, 120, 38, 109, 180])   // 둘 다: 물·얼음은 용량, 블룸은 원두 비율
+        #expect(nums(Portion(ml: "300", dose: "15", strength: .strong)) == [15, 180, 120, 38, 109, 180])   // 둘 다면 농도는 쉰다
+        #expect(nums(Portion(dose: "15", strength: .light)) == [15, 180, 120, 38, 109, 180])   // 원두 고정 + 연하게 = 물을 더
+        #expect(nums(Portion(ml: "591", ice: .full)) == [23.5, 213, 142, 59, 136, 213])        // 컵 프리셋(얼음 가득) — scaled와 같은 값
+        #expect(Portion(ml: "450").applied(to: brew).steps.map(\.note) == ["3~4 g/s · 블룸", "", "서버 얼음 180g 위에"])   // 유속은 그대로, 얼음 g만
+        #expect(Portion(ml: "450").applied(to: brew).variant == "" && Portion(dose: "15", strength: .light).applied(to: brew).variant == "연하게")
+        #expect(brew.doseGrams == 20 && brew.steps[0].grams == 50)                  // 원본 불변
+
+        #expect(Portion(ml: "450").ratioNote(brew: brew, plan: Portion(ml: "450").applied(to: brew)) == nil)
+        let thin = Portion(ml: "300", dose: "12")
+        #expect(try #require(thin.ratioNote(brew: brew, plan: thin.applied(to: brew))).contains("1:25 — 레시피(1:15)보다 연해요. 차이가 커서"))
+
+        // HOT 바이패스: 온수는 단계 설명에만 있다 → 완성 양에 넣고, 설명의 g도 같이 늘린다
+        let hot = Brew(); hot.doseGrams = 15; hot.waterGrams = 180
+        hot.steps = [.init(atSeconds: 0, grams: 40, note: ""), .init(atSeconds: 100, grams: 180, note: ""), .init(atSeconds: 155, grams: 180, note: "드리퍼 제거 후 온수 45g 바이패스, 스월링")]
+        #expect(hot.totalGrams == 225)
+        let big = Portion(ml: "300").applied(to: hot)
+        #expect(big.waterGrams == 240 && big.doseGrams == 20 && big.totalGrams == 300 && big.steps[2].note == "드리퍼 제거 후 온수 60g 바이패스, 스월링")
+
+        // 얼음 g를 모르는 ICED: 용량은 계산 못 하지만 원두만 바꾸는 건 된다
+        let noIce = Brew(); noIce.isIced = true; noIce.doseGrams = 20; noIce.waterGrams = 190
+        #expect(Portion(ml: "355").applied(to: noIce) === noIce && Portion(dose: "10").applied(to: noIce).waterGrams == 95)
+    }
+
     /// 메모·단계에 글자로만 있는 얼음 g를 필드로 옮긴다. 이미 있으면 안 건드리고, HOT은 대상이 아니다
     @Test func fillIceGramsFromNotes() throws {
         #expect(Brew.iceGrams(in: ["센터 푸어 · 컵 얼음 110g 준비"]) == 110)

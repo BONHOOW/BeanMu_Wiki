@@ -66,6 +66,9 @@ final class UserJourneyTests: XCTestCase {
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
     }
 
+    /// 결과 묶음에 화면을 남긴다(눈으로 확인용)
+    private func shot(_ name: String) { let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
+
     private func value(of id: String) -> String { (app.buttons[id].value as? String) ?? "" }
 
     /// 루트 TabView의 탭 ("원두" / "레시피")
@@ -406,6 +409,37 @@ final class UserJourneyTests: XCTestCase {
 
         app.buttons["startTimer"].tap()
         XCTAssertTrue(app.segmentedControls.buttons["355ml"].waitForNonExistence(timeout: 3))   // 추출 중엔 컵·농도가 요약 한 줄로 접힌다
+    }
+
+    /// 원두 문서에서 용량·원두를 직접 입력 → 그 자리에서 양이 바뀌고 → 키패드 '완료'로 닫히고 → 추출 카드로 이어진다 → 되돌리기
+    func testTypedPortionCarriesToBrewCard() {
+        app.launchArguments.append("-seed")
+        app.launch()
+        let row = element(containing: "에티오피아 예가체프 G1")
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        let ml = app.textFields["mlField"], dose = app.textFields["portionDoseField"]
+        scrollTo(ml)
+        XCTAssertTrue(element(containing: "얼음 120g").exists)
+        ml.tap(); ml.typeText("450")
+        XCTAssertTrue(element(containing: "얼음 180g").waitForExistence(timeout: 3))   // 300 → 450, 비율 그대로
+        XCTAssertTrue(element(containing: "원두 30g").exists)
+        dose.tap(); dose.typeText("25")
+        XCTAssertTrue(element(containing: "보다 연해요").waitForExistence(timeout: 3))
+        XCTAssertTrue(element(containing: "원두 25g").exists)
+        shot("typed-keyboard")
+        app.buttons["portionDone"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3))
+        shot("typed-card")
+
+        let open = app.descendants(matching: .any).matching(identifier: "openBrewCardIced").firstMatch
+        scrollTo(open)
+        open.tap()
+        XCTAssertTrue(app.buttons["startTimer"].waitForExistence(timeout: 3))
+        shot("typed-brewcard")
+        XCTAssertTrue(element(containing: "450ml → 음료 450g · 원두 25g").exists)
+        app.buttons["resetPortion"].tap()
+        XCTAssertTrue(element(containing: "얼음 120g").waitForExistence(timeout: 3))
     }
 
     /// 상세의 "★ ICED 기준 레시피" 행 → 추출 카드(얼음 표시) → 뒤로 → 기록 추가: 보고 있던 ICED 탭의 ★로 채워지고(원두 20g)

@@ -125,6 +125,47 @@ struct PourStep: Codable, Hashable {
     }
 }
 
+/// 마실 양·원두·농도를 바꿔 보는 값 (저장되지 않음, 사용자 요청 2026-12-16 "용량이랑 그램수만 입력하면 계산되게"). 웹 model.ts applyPortion과 같은 규칙.
+/// 용량만 → 레시피 비율대로 전부, 원두만 → 그 원두에 맞춰 전부, 둘 다 → 물·얼음은 용량, 원두는 적은 값(비율이 바뀜). 농도는 비율을 바꾼다
+struct Portion: Equatable {
+    var ml = "", dose = ""              // 입력 칸 글자 그대로. 비우면 레시피대로
+    var ice = IceFill.recipeOnly        // 직접 적은 용량 = 완성 음료. 컵 프리셋을 고르면 '보통'(컵에 얼음이 차지하는 만큼 뺀다)
+    var strength = Strength.normal
+
+    /// "17,5" → 17.5. 빈칸·0 이하·숫자가 아니거나 5,000 초과(잘못 친 값)면 nil
+    static func number(_ text: String) -> Double? {
+        Double(text.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)).flatMap { $0 > 0 && $0 <= 5000 ? $0 : nil }
+    }
+    var mlValue: Double? { Self.number(ml) }
+    var doseValue: Double? { Self.number(dose) }
+    /// 용량·원두를 둘 다 적으면 비율은 그 둘이 정한다 → 농도 버튼은 쉰다
+    var fixesRatio: Bool { mlValue != nil && doseValue != nil }
+    var isOriginal: Bool { mlValue == nil && doseValue == nil && strength == .normal }
+
+    func applied(to brew: Brew) -> Brew {
+        let strength = fixesRatio ? .normal : self.strength
+        var plan = brew
+        if let mlValue {
+            plan = brew.scaled(toTotal: mlValue * (brew.isIced ? ice.factor : 1))
+        } else if let doseValue, let dose = brew.doseGrams, dose > 0 {
+            plan = brew.scaled(by: doseValue / dose / strength.factor)   // 연하게면 같은 원두에 물을 더
+        }
+        if let doseValue { return plan.withDose(grams: doseValue, variant: strength == .normal ? brew.variant : strength.variant) }
+        return strength == .normal ? plan : plan.withDose(factor: strength.factor, variant: strength.variant)
+    }
+
+    /// 비율이 레시피와 달라졌을 때 한 줄. 3% 안쪽(반올림)이면 nil. ×0.6 이하·×1.4 이상은 원두·물만 바꿔서는 맛이 안 맞는다
+    func ratioNote(brew: Brew, plan: Brew) -> String? {
+        guard let d0 = brew.doseGrams, let d = plan.doseGrams, let w0 = brew.waterGrams, let w = plan.waterGrams, d0 > 0, w0 > 0, w > 0,
+              let from = brew.finalRatioText ?? brew.ratioText, let to = plan.finalRatioText ?? plan.ratioText else { return nil }
+        let k = (d / w) / (d0 / w0)
+        guard abs(k - 1) > 0.03 else { return nil }
+        let head = "비율 \(to) — 레시피(\(from))보다 \(k < 1 ? "연해요" : "진해요"). "
+        if k <= 0.6 || k >= 1.4 { return head + "차이가 커서 분쇄도·온도도 다시 맞추는 게 좋아요" }
+        return head + (k < 1 ? "떫으면 한 눈금 굵게" : "텁텁하면 한 눈금 가늘게")
+    }
+}
+
 /// 레시피 + 테이스팅 기록. isFavorite = 이 원두의 서빙(HOT/ICED)별 기준 레시피
 @Model
 final class Brew {
@@ -181,22 +222,36 @@ final class Brew {
         return "1:" + (water / doseGrams).formatted(.number.precision(.fractionLength(0...1)))
     }
 
-    /// 최종 음료량(HOT = 물, ICED = 물 + 얼음). 물이 없거나 ICED인데 얼음 g가 없으면 nil — 얼음을 0으로 치면 농축액을 컵 크기로 늘려 버린다
+    /// 최종 음료량(HOT = 물 + 바이패스 온수, ICED = 물 + 얼음). 물이 없거나 ICED인데 얼음 g가 없으면 nil — 얼음을 0으로 치면 농축액을 컵 크기로 늘려 버린다
     var totalGrams: Double? {
         guard let waterGrams else { return nil }
-        guard isIced else { return waterGrams }
+        guard isIced else { return waterGrams + (bypassGrams ?? 0) }
         guard let iceGrams else { return nil }
         return waterGrams + iceGrams
     }
 
-    /// 컵 용량에 맞춰 **비율은 그대로 두고 양만 곱한** 사본. 저장되지 않고, 시각·온도·분쇄도는 그대로다.
-    /// 반올림: 단계 g는 정수, 얼음 정수, 원두 0.5g. 물은 마지막 단계 g로 다시 맞춰 `waterGrams == steps.last.grams`를 지킨다.
-    /// 스케일할 수 없으면(물 없음, 0 이하) 자기 자신을 돌려준다.
+    /// 바이패스 온수 g — 프롬프트가 steps의 grams에 넣지 않고 단계 설명에만 적는다("드리퍼 제거 후 온수 45g 바이패스").
+    /// ponytail: "온수 N g" 표기만 읽는다. 다른 표기가 나오면 waterGrams처럼 필드로 올릴 것
+    var bypassGrams: Double? {
+        steps.lazy.compactMap { $0.note.firstMatch(of: /온수\s*(\d+(?:\.\d+)?)\s*g/).flatMap { Double($0.1) } }.first
+    }
+
+    /// 컵 용량에 맞춰 **비율은 그대로 두고 양만 곱한** 사본. 스케일할 수 없으면(총량 모름, 0 이하) 자기 자신을 돌려준다.
     func scaled(toTotal target: Double) -> Brew {
-        guard let total = totalGrams, total > 0, target > 0 else { return self }
-        let k = target / total
+        guard let total = totalGrams, total > 0 else { return self }
+        return scaled(by: target / total)
+    }
+
+    /// 모든 양을 k배 한 사본. 저장되지 않고, 시각·온도·분쇄도는 그대로다.
+    /// 반올림: 단계 g는 정수, 얼음 정수, 원두 0.5g. 물은 마지막 단계 g로 다시 맞춰 `waterGrams == steps.last.grams`를 지킨다.
+    /// 단계 설명 속 "온수 45g"·"얼음 120g"도 같이 곱한다 — 추출하면서 그대로 따라 붓는 숫자라 옛 양이 남으면 안 된다.
+    func scaled(by k: Double) -> Brew {
+        guard k > 0, k != 1 else { return self }
         let copy = Brew(template: self)
-        copy.steps = steps.map { PourStep(atSeconds: $0.atSeconds, grams: ($0.grams * k).rounded(), note: $0.note) }
+        copy.steps = steps.map {
+            let note = $0.note.replacing(/(온수|얼음)(\s*)(\d+(?:\.\d+)?)(\s*g)/) { m in "\(m.1)\(m.2)\(Int(((Double(m.3) ?? 0) * k).rounded()))\(m.4)" }
+            return PourStep(atSeconds: $0.atSeconds, grams: ($0.grams * k).rounded(), note: note)
+        }
         copy.waterGrams = copy.steps.last?.grams ?? waterGrams.map { ($0 * k).rounded() }
         copy.iceGrams = isIced ? iceGrams.map { ($0 * k).rounded() } : nil
         copy.doseGrams = doseGrams.map { ($0 * k * 2).rounded() / 2 }
@@ -204,16 +259,24 @@ final class Brew {
     }
 
     /// 농도 프리셋: **원두만** 곱하고 물·얼음·시각·온도·분쇄는 그대로 둔 사본 (저장되지 않음).
-    /// 블룸은 원두 대비 같은 비율로 다시 잡고, 중간 푸어는 블룸~최종 사이 간격을 유지해 재배치한다. 마지막 단계 g = 물.
     /// GPT가 "연하게" 버전을 만들 때 쓴 규칙과 같다: 20g·180g(1:9) → 15g·180g(1:12), 분쇄·온도 유지.
     /// 비율을 바꾸면 추출률도 바뀌므로 큰 폭(×0.6 이하, ×1.4 이상)은 분쇄·온도를 다시 맞추는 편이 맞다 — 그건 GPT 모드 B.
     func withDose(factor: Double, variant: String) -> Brew {
         guard let dose = doseGrams, dose > 0, factor > 0, factor != 1 else { return self }
+        return withDose(grams: (dose * factor * 2).rounded() / 2, variant: variant)
+    }
+
+    /// 원두를 grams로 바꾼 사본. 물·얼음은 그대로.
+    /// 블룸은 원두 대비 같은 비율로 다시 잡고, 중간 푸어는 블룸~최종 사이 간격을 유지해 재배치한다. 마지막 단계 g = 물.
+    func withDose(grams: Double, variant: String) -> Brew {
+        guard grams > 0, grams != doseGrams || variant != self.variant else { return self }
         let copy = Brew(template: self)
-        copy.doseGrams = (dose * factor * 2).rounded() / 2
+        copy.doseGrams = grams
         copy.variant = variant
-        guard steps.count >= 2, let bloom = steps.first?.grams, let final = steps.last?.grams, final > bloom else { return copy }
-        let newBloom = min(final, (bloom * factor).rounded())
+        // 0.5g 미만 차이(원두 반올림)로는 푸어를 다시 나누지 않는다
+        guard let dose = doseGrams, dose > 0, abs(grams - dose) >= 0.5,
+              steps.count >= 2, let bloom = steps.first?.grams, let final = steps.last?.grams, final > bloom else { return copy }
+        let newBloom = min(final, (bloom * grams / dose).rounded())
         let scale = (final - newBloom) / (final - bloom)
         copy.steps = steps.enumerated().map { i, s in
             let grams = i == 0 ? newBloom : i == steps.count - 1 ? s.grams : (newBloom + (s.grams - bloom) * scale).rounded()

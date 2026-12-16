@@ -477,6 +477,78 @@ export function finalRatioText(b: Brew): string | null {
   return b.waterGrams !== null && b.iceGrams !== null ? ratioText(b.doseGrams, b.waterGrams + b.iceGrams) : null
 }
 
+/* ── 용량·원두 직접 입력 ── 앱 Models.swift Portion·scaled·withDose와 같은 규칙(테스트 값도 같음) — 한쪽만 고치지 말 것 */
+export type Strength = 'normal' | 'light' | 'strong'
+export const STRENGTHS: [Strength, string, number][] = [['normal', '기본', 1], ['light', '연하게', 0.75], ['strong', '진하게', 1.2]]
+/** 입력 칸 글자 그대로. 비우면 레시피대로. ml = 완성 음료 양 */
+export interface Portion { ml: string; dose: string; strength: Strength }
+export const ORIGINAL: Portion = { ml: '', dose: '', strength: 'normal' }
+
+/** "17,5" → 17.5. 빈칸·0 이하·숫자가 아니거나 5,000 초과(잘못 친 값)면 null */
+export function amount(text: string): number | null {
+  const n = Number(text.trim().replace(',', '.'))
+  return n > 0 && n <= 5000 ? n : null
+}
+
+/** 완성 음료(HOT = 물 + 단계 설명에만 적힌 바이패스 온수, ICED = 물 + 얼음). 얼음 g를 모르면 null */
+export function totalGrams(b: Brew): number | null {
+  if (b.waterGrams === null) return null
+  if (b.isIced) return b.iceGrams === null ? null : b.waterGrams + b.iceGrams
+  const bypass = b.steps.map((s) => s.note.match(/온수\s*(\d+(?:\.\d+)?)\s*g/)?.[1]).find(Boolean)
+  return b.waterGrams + Number(bypass ?? 0)
+}
+
+/** 모든 양을 k배(단계·얼음은 정수, 원두 0.5g, 단계 설명의 "온수·얼음 N g"도). 시각·온도·분쇄는 그대로 */
+function scaleBrew(b: Brew, k: number): Brew {
+  if (!(k > 0) || k === 1) return b
+  const by = (n: number) => Math.round(n * k)
+  const steps = b.steps.map((s) => ({
+    ...s, grams: by(s.grams), note: s.note.replace(/(온수|얼음)(\s*)(\d+(?:\.\d+)?)(\s*g)/g, (_, w, sp, n, g) => `${w}${sp}${by(Number(n))}${g}`),
+  }))
+  return {
+    ...b, steps, waterGrams: steps.at(-1)?.grams ?? (b.waterGrams === null ? null : by(b.waterGrams)),
+    iceGrams: b.isIced && b.iceGrams !== null ? by(b.iceGrams) : null, doseGrams: b.doseGrams === null ? null : Math.round(b.doseGrams * k * 2) / 2,
+  }
+}
+
+/** 원두만 grams로. 블룸은 원두 비율대로, 중간 푸어는 간격을 유지해 다시 나눔. 0.5g 미만 차이(반올림)면 푸어는 그대로 */
+function withDose(b: Brew, grams: number, variant: string): Brew {
+  const next = { ...b, doseGrams: grams, variant }
+  const bloom = b.steps[0]?.grams, final = b.steps.at(-1)?.grams
+  if (!b.doseGrams || Math.abs(grams - b.doseGrams) < 0.5 || b.steps.length < 2 || !(final! > bloom!)) return next
+  const first = Math.min(final!, Math.round((bloom! * grams) / b.doseGrams)), scale = (final! - first) / (final! - bloom!)
+  return { ...next, steps: b.steps.map((s, i) => ({ ...s, grams: i === 0 ? first : i === b.steps.length - 1 ? s.grams : Math.round(first + (s.grams - bloom!) * scale) })) }
+}
+
+/** 용량·원두를 둘 다 적으면 비율은 그 둘이 정함 → 농도 버튼은 쉼 */
+export const fixesRatio = (p: Portion) => amount(p.ml) !== null && amount(p.dose) !== null
+export const isOriginal = (p: Portion) => amount(p.ml) === null && amount(p.dose) === null && p.strength === 'normal'
+
+/** 보여 주기용 사본. uuid가 원본과 같으니 저장·보정·되돌리기에는 넘기지 말 것 */
+export function applyPortion(b: Brew, p: Portion): Brew {
+  const ml = amount(p.ml), dose = amount(p.dose)
+  const [, name, factor] = STRENGTHS.find(([k]) => k === (fixesRatio(p) ? 'normal' : p.strength))!
+  const variant = factor === 1 ? b.variant : name
+  let plan = b
+  if (ml !== null) { const total = totalGrams(b); if (total) plan = scaleBrew(b, ml / total) }
+  else if (dose !== null && b.doseGrams) plan = scaleBrew(b, dose / b.doseGrams / factor)   // 연하게면 같은 원두에 물을 더
+  if (dose !== null) return withDose(plan, dose, variant)
+  return factor === 1 || !plan.doseGrams ? plan : withDose(plan, Math.round(plan.doseGrams * factor * 2) / 2, variant)
+}
+
+/** 드리퍼별 원두 상한 — 앱 Brew.doseCap */
+export const doseCap = (method: string) => (method === '칼리타 101' ? 18 : method.includes('스위치') ? 25 : 30)
+
+/** 비율이 레시피와 달라졌을 때 한 줄. 3% 안쪽(반올림)이면 null */
+export function ratioNote(b: Brew, plan: Brew): string | null {
+  const from = finalRatioText(b) ?? ratioText(b.doseGrams, b.waterGrams), to = finalRatioText(plan) ?? ratioText(plan.doseGrams, plan.waterGrams)
+  if (!from || !to) return null
+  const k = plan.doseGrams! / plan.waterGrams! / (b.doseGrams! / b.waterGrams!)
+  if (Math.abs(k - 1) <= 0.03) return null
+  const tip = k <= 0.6 || k >= 1.4 ? '차이가 커서 분쇄도·온도도 다시 맞추는 게 좋아요' : k < 1 ? '떫으면 한 눈금 굵게' : '텁텁하면 한 눈금 가늘게'
+  return `비율 ${to} — 레시피(${from})보다 ${k < 1 ? '연해요' : '진해요'}. ${tip}`
+}
+
 export const roastColor = (level: string) => ROAST_LEVELS.find(([n]) => n === level)?.[1] ?? '#9C9A94'
 export const roastIndex = (level: string) => ROAST_LEVELS.findIndex(([n]) => n === level)
 

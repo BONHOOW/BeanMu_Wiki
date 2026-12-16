@@ -5,6 +5,7 @@ import {
   grindParts, memoHtml, mergeImport, mergeSnapshot, parseImport, parseSnapshot, recipeCards, secondsFrom, sortBeans,
   applyCalibration, beanOf, blockedShop, calibrationNote, calibrationText, copyBean, copyCalibrated, fitCalibration, recipeChanges, safePhoto, sharedRecipes,
   type Bean, historyLabel, restoreBrew, slotHistory, splitGrind, GRINDERS, noticesToShow, type Notice,
+  applyPortion, type Brew, ORIGINAL, type Portion, ratioNote, totalGrams,
 } from './model'
 import { FLAVORS, flavorColor, flavorName } from './flavors'
 
@@ -408,5 +409,44 @@ describe('blockedShop', () => {
     expect(blockedShop('https://momos.co.kr/product/1')).toBeNull()
     expect(blockedShop('https://notsmartstore.naver.com.evil.com/')).toBeNull()
     expect(blockedShop('스마트스토어')).toBeNull()
+  })
+})
+
+describe('applyPortion', () => {   // 앱 ModelTests portionAppliesTypedAmounts와 같은 값 — 한쪽만 고치면 앱과 웹이 다른 양을 보여 준다
+  const step = (atSeconds: number, grams: number, note = '') => ({ atSeconds, grams, note })
+  const base = { uuid: 'u', date: '', method: 'V60', isIced: true, doseGrams: 20, waterGrams: 180, iceGrams: 120, waterTempC: 94, grind: '', time: '2:25', notes: '', variant: '', isFavorite: true, rating: 0 }
+  const brew: Brew = { ...base, steps: [step(0, 50, '3~4 g/s · 블룸'), step(40, 115), step(80, 180, '서버 얼음 120g 위에')] }
+  const at = (p: Partial<Portion>, b = brew) => applyPortion(b, { ...ORIGINAL, ...p })
+  const nums = (p: Partial<Portion>) => { const b = at(p); return [b.doseGrams, b.waterGrams, b.iceGrams, ...b.steps.map((s) => s.grams)] }
+
+  it('빈칸·0·음수·터무니없는 값은 레시피 그대로', () => {
+    for (const p of [{}, { ml: '0', dose: '-3' }, { ml: 'abc' }, { ml: '99999999999999999999' }]) expect(at(p)).toBe(brew)
+  })
+  it('용량만·원두만·둘 다·농도', () => {
+    expect(nums({ ml: '450' })).toEqual([30, 270, 180, 75, 173, 270])
+    expect(nums({ dose: '15' })).toEqual([15, 135, 90, 38, 86, 135])
+    expect(nums({ dose: '17,3' })).toEqual([17.3, 156, 104, 43, 99, 156])
+    expect(nums({ ml: '300', dose: '15' })).toEqual([15, 180, 120, 38, 109, 180])
+    expect(nums({ ml: '300', dose: '15', strength: 'strong' })).toEqual([15, 180, 120, 38, 109, 180])
+    expect(nums({ dose: '15', strength: 'light' })).toEqual([15, 180, 120, 38, 109, 180])
+    expect(nums({ strength: 'light' })).toEqual([15, 180, 120, 38, 109, 180])
+    expect(nums({ strength: 'strong' })).toEqual([24, 180, 120, 60, 120, 180])
+    expect(nums({ ml: String(591 * 0.6) })).toEqual([23.5, 213, 142, 59, 136, 213])
+    expect(at({ ml: '450' }).steps.map((s) => s.note)).toEqual(['3~4 g/s · 블룸', '', '서버 얼음 180g 위에'])
+    expect([at({ ml: '450' }).variant, at({ strength: 'light' }).variant]).toEqual(['', '연하게'])
+    expect(brew.steps[0].grams).toBe(50)
+  })
+  it('비율이 달라지면 알려 줌', () => {
+    expect(ratioNote(brew, at({ ml: '450' }))).toBeNull()
+    expect(ratioNote(brew, at({ ml: '300', dose: '12' }))).toContain('1:25 — 레시피(1:15)보다 연해요. 차이가 커서')
+  })
+  it('HOT 바이패스 온수는 완성 양에 넣고 설명의 g도 늘림, 얼음 g를 모르는 ICED는 원두만', () => {
+    const hot: Brew = { ...base, isIced: false, doseGrams: 15, iceGrams: null, steps: [step(0, 40), step(100, 180), step(155, 180, '드리퍼 제거 후 온수 45g 바이패스, 스월링')] }
+    expect(totalGrams(hot)).toBe(225)
+    const big = at({ ml: '300' }, hot)
+    expect([big.waterGrams, big.doseGrams, totalGrams(big), big.steps[2].note]).toEqual([240, 20, 300, '드리퍼 제거 후 온수 60g 바이패스, 스월링'])
+    const noIce: Brew = { ...base, waterGrams: 190, iceGrams: null, steps: [] }
+    expect(at({ ml: '355' }, noIce)).toBe(noIce)
+    expect(at({ dose: '10' }, noIce).waterGrams).toBe(95)
   })
 })

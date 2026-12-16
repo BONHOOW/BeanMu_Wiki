@@ -223,6 +223,14 @@ button.link.more-grind { font-size: 13px; padding: 2px 4px; }
 .stars i { font-style: normal; }
 .cond { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 12px 0 4px; }
 .cond dt { font-size: 12px; color: var(--muted); } .cond dd { margin: 0; font-weight: 700; font-size: 18px; font-family: var(--num); font-variant-numeric: tabular-nums; }
+.portion { margin: 12px 0; display: grid; gap: 8px; max-width: 480px; }
+.portion p { margin: 0; } .portion p + p { margin-top: 4px; } .portion .seg { margin: 0; } .portion .link { justify-self: start; padding-left: 0; }
+.amounts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.amounts label { font-size: 12px; color: var(--muted); display: grid; gap: 4px; min-width: 0; }
+.unit { position: relative; display: block; }
+.unit input { height: 44px; padding-right: 40px; font-weight: 700; font-size: 17px; font-family: var(--num); font-variant-numeric: tabular-nums; }
+.unit input::placeholder { font-weight: 500; }
+.unit i { position: absolute; right: 12px; top: 0; line-height: 44px; font-style: normal; font-size: 14px; pointer-events: none; }
 .steps { list-style: none; padding: 0; margin: 12px 0; }
 .steps li { display: grid; grid-template-columns: 48px 64px 1fr; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line); align-items: baseline; }
 /* 시각은 언제 부을지 — g와 같은 무게로(15px 회색이라 가장 약하게 보이던 것) */

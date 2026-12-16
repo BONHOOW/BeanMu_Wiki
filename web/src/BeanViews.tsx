@@ -5,8 +5,8 @@ import { deleteBean, getMember, listBeans, saveBeans, watchBean, watchEquipment 
 import { flavorColor } from './flavors'
 import { openImport } from './ImportPage'
 import {
-  type Bean, type Brew, type Equipment, GRINDERS, copyBean, countryText, dripperSiblings, finalRatioText, flowSplit, gramsText, historyLabel, memoHtml,
-  ratioText, recipeCards, recipeChanges, restoreBrew, roastColor, roastIndex, sameBean, sharedRecipes, slotHistory, splitGrind, timeText,
+  type Bean, type Brew, type Equipment, GRINDERS, ORIGINAL, type Portion, STRENGTHS, amount, applyPortion, copyBean, doseCap, fixesRatio, isOriginal, countryText, dripperSiblings, finalRatioText, flowSplit, gramsText, historyLabel, memoHtml,
+  ratioNote, ratioText, recipeCards, recipeChanges, restoreBrew, roastColor, roastIndex, sameBean, sharedRecipes, slotHistory, splitGrind, timeText, totalGrams,
 } from './model'
 
 /** 마지막으로 고른 서빙·드리퍼(이 브라우저만) — 원두를 열 때마다 NEO 스위치를 다시 고르던 것. 저장이 막힌 브라우저면 그냥 첫 번째 */
@@ -212,21 +212,23 @@ function RecipeCard({ bean, first, showServing, myGrinders, onCalibrate, onResto
     catch (e) { alert(`되돌리지 못했습니다: ${friendly(e)}`) }
     setRestoring(false)
   }
+  const [portion, setPortion] = useState(ORIGINAL)
+  const plan = applyPortion(brew, portion)   // 보이는 양만 — 보정·되돌리기·비교는 원래 레시피(brew)로
   const [showNotes, setShowNotes] = useState(false)
   const [moreGrind, setMoreGrind] = useState(false)
   const grind = splitGrind(brew.grind, myGrinders ?? GRINDERS)
   const diff = past ? recipeChanges(cur, brew) : []   // 지난 버전이 지금과 무엇이 다른지 — 기억으로 비교하던 것
-  const label = [siblings.length === 1 && brew.method, brew.variant].filter(Boolean).join(' · ')   // 드리퍼 탭이 이미 말하면 되풀이하지 않음
+  const label = [siblings.length === 1 && brew.method, plan.variant].filter(Boolean).join(' · ')   // 드리퍼 탭이 이미 말하면 되풀이하지 않음
   const cond: [string, string | null][] = [
-    ['원두', brew.doseGrams !== null ? gramsText(brew.doseGrams) : null],
-    ['물', brew.waterGrams !== null ? gramsText(brew.waterGrams) : null],
-    ['얼음', brew.isIced && brew.iceGrams !== null ? gramsText(brew.iceGrams) : null],
-    ['온도', brew.waterTempC !== null ? `${brew.waterTempC}℃` : null],
-    ['비율', ratioText(brew.doseGrams, brew.waterGrams)],
-    ['최종', brew.isIced ? finalRatioText(brew) : null],
+    ['원두', plan.doseGrams !== null ? gramsText(plan.doseGrams) : null],
+    ['물', plan.waterGrams !== null ? gramsText(plan.waterGrams) : null],
+    ['얼음', plan.isIced && plan.iceGrams !== null ? gramsText(plan.iceGrams) : null],
+    ['온도', plan.waterTempC !== null ? `${plan.waterTempC}℃` : null],
+    ['비율', ratioText(plan.doseGrams, plan.waterGrams)],
+    ['최종', plan.isIced ? finalRatioText(plan) : null],
     ['시간', brew.time || null],
   ]
-  const last = brew.steps.at(-1)
+  const last = plan.steps.at(-1)
   return (
     <div className="card recipe">
       {siblings.length > 1 && (
@@ -267,10 +269,11 @@ function RecipeCard({ bean, first, showServing, myGrinders, onCalibrate, onResto
             : <button className="link more-grind" onClick={() => setMoreGrind(true)}>다른 그라인더 {grind.others.length}</button>)}
         </div>
       )}
+      <PortionPicker brew={brew} plan={plan} portion={portion} onChange={setPortion} />
       <ol className="steps">
-        {brew.steps.map((s, i) => {
+        {plan.steps.map((s, i) => {
           const [flow, rest] = flowSplit(s.note)
-          const pour = i === 0 || s.grams > brew.steps[i - 1].grams
+          const pour = i === 0 || s.grams > plan.steps[i - 1].grams
           return (
             <li key={i}>
               <span className="t">{timeText(s.atSeconds)}</span>
@@ -285,6 +288,7 @@ function RecipeCard({ bean, first, showServing, myGrinders, onCalibrate, onResto
       </ol>
       {brew.notes && (
         <>
+          {!isOriginal(portion) && <p className="muted small">노트에 적힌 g은 원래 레시피 기준이에요</p>}
           <div className={`memo muted ${showNotes ? '' : 'clamp'}`} dangerouslySetInnerHTML={{ __html: memoHtml(brew.notes) }} />
           <button className="link more" onClick={() => setShowNotes(!showNotes)}>{showNotes ? '접기' : '더 보기'}</button>
         </>
@@ -308,6 +312,39 @@ function RecipeCard({ bean, first, showServing, myGrinders, onCalibrate, onResto
         </details>
       )}
       {onCalibrate && !past && <button className="calibrate" onClick={() => onCalibrate(brew)}>✨ AI 맛 보정</button>}
+    </div>
+  )
+}
+
+/** 마실 양·원두를 직접 적으면 물·얼음·단계 g를 다시 계산(사용자 요청 2026-12-16). 앱 PortionPicker와 같은 구성, 저장하지 않음 */
+function PortionPicker({ brew, plan, portion, onChange }: { brew: Brew; plan: Brew; portion: Portion; onChange: (p: Portion) => void }) {
+  const total = totalGrams(plan), fixed = fixesRatio(portion)
+  const field = (key: 'ml' | 'dose', label: string, unit: string, now: number | null) => (
+    <label>
+      <span>{label}</span>
+      <span className="unit"><input inputMode="decimal" autoComplete="off" maxLength={6} value={portion[key]} placeholder={now === null ? '—' : String(Math.round(now * 10) / 10)}
+        onChange={(e) => onChange({ ...portion, [key]: e.target.value })} /><i>{unit}</i></span>
+    </label>
+  )
+  const warn = amount(portion.ml) !== null && totalGrams(brew) === null ? (brew.isIced ? '이 레시피엔 얼음 g가 없어 용량 계산을 못 해요' : '물 양이 없는 레시피는 용량 계산을 못 해요')
+    : !isOriginal(portion) && (plan.doseGrams ?? 0) > doseCap(brew.method) ? `⚠️ ${brew.method}에는 원두 ${doseCap(brew.method)}g까지가 알맞아요 — 두 번 나눠 내리세요` : null
+  const note = ratioNote(brew, plan)
+  const bypass = !plan.isIced && total !== null ? total - plan.waterGrams! : 0   // 위 '물'엔 안 들어가는 온수 — 450을 적었는데 물 360g만 보이던 것
+  return (
+    <div className="portion">
+      <div className="amounts">{field('ml', '용량', 'ml', total)}{field('dose', '원두', 'g', plan.doseGrams)}</div>
+      <div className="seg" role="group" aria-label="농도">
+        {STRENGTHS.map(([k, label]) => {
+          const on = (fixed ? 'normal' : portion.strength) === k
+          return <button key={k} className={on ? 'on' : ''} aria-pressed={on} disabled={fixed} onClick={() => onChange({ ...portion, strength: k })}>{k === 'normal' ? '기본 농도' : label}</button>
+        })}
+      </div>
+      <div aria-live="polite">
+        {bypass > 0 && !isOriginal(portion) && <p className="muted small">{gramsText(total!)} = 물 {gramsText(plan.waterGrams!)} + 바이패스 온수 {gramsText(bypass)}</p>}
+        {note && <p className="muted small">{note}</p>}
+        {warn && <p className="small">{warn}</p>}
+      </div>
+      {!isOriginal(portion) && <button className="link more" onClick={() => onChange(ORIGINAL)}>레시피대로 되돌리기</button>}
     </div>
   )
 }
