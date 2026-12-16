@@ -438,6 +438,12 @@ final class UserJourneyTests: XCTestCase {
         XCTAssertTrue(app.buttons["startTimer"].waitForExistence(timeout: 3))
         shot("typed-brewcard")
         XCTAssertTrue(element(containing: "450ml → 음료 450g · 원두 25g").exists)
+        ml.tap()   // 추출 카드는 아래 '타이머 시작' 막대가 키패드 위로 올라온다 — 입력 칸·완료가 가리지 않아야 한다
+        XCTAssertTrue(app.buttons["portionDone"].waitForExistence(timeout: 3))
+        shot("typed-brewcard-keyboard")
+        XCTAssertTrue(app.buttons["portionDone"].isHittable && dose.isHittable)
+        dose.tap(); dose.typeText("5")   // 25 → 255: 원두 칸으로 바로 넘어가진다
+        app.buttons["portionDone"].tap()
         app.buttons["resetPortion"].tap()
         XCTAssertTrue(element(containing: "얼음 120g").waitForExistence(timeout: 3))
     }
