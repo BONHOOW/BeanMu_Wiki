@@ -268,6 +268,15 @@ struct SyncTests {
         #expect(Set(up.keys) == [mine.uuid.uuidString])
         let m = up[mine.uuid.uuidString] as? [String: Any]
         #expect(m?["liked"] as? Bool == true && m?["score"] as? Int == 1 && m?["at"] as? String == at(t0))
+        // 방금 찍은 시각(밀리초 아래 값 있음)을 올린 뒤엔 다시 올리지도, 되받지도 않는다 — 기기마다 번갈아 다시 쓰던 f48f121과 같은 함정
+        for ns in [0.0001, 0.0004, 0.0006, 0.0009] {
+            mine.markedAt = t0.addingTimeInterval(ns)
+            let beans = (try JSONSerialization.jsonObject(with: Snapshot.make(from: ctx).encoded()) as! [String: Any])["beans"] as! [[String: Any]]
+            let doc = beans.first { $0["uuid"] as? String == mine.uuid.uuidString }!
+            let uploaded = FirestoreSync.newerMarks([doc], than: [:])
+            #expect(uploaded.count == 1 && FirestoreSync.newerMarks([doc], than: uploaded).isEmpty)
+            #expect(try !FirestoreSync.beanDTO(FirestoreSync.webShape(doc), mark: uploaded[mine.uuid.uuidString]).applyMark(to: mine))
+        }
     }
 
     @Test func scoreSortPutsUnratedLast() {
