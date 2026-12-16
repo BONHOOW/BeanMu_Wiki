@@ -3,13 +3,13 @@
   <channel>
     <title>BeanWiki</title>
     <item>
-      <title>버전 0.9.13</title>
-      <pubDate>Thu, 10 Dec 2026 08:30:10 +0000</pubDate>
-      <sparkle:version>28</sparkle:version>
-      <sparkle:shortVersionString>0.9.13</sparkle:shortVersionString>
+      <title>버전 0.9.14</title>
+      <pubDate>Wed, 16 Dec 2026 06:08:17 +0000</pubDate>
+      <sparkle:version>29</sparkle:version>
+      <sparkle:shortVersionString>0.9.14</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0.0</sparkle:minimumSystemVersion>
-      <description><![CDATA[<p>업데이트 공지를 소제목·항목으로 읽기 쉽게</p>]]></description>
-      <enclosure url="https://github.com/BONHOOW/BeanMu_Wiki/releases/download/v0.9.13/BeanMuWiki-0.9.13.dmg" sparkle:edSignature="gIJdp+2lTqtQYJ2LF/0/uvuoB0VpzY4CuE0TJhp8KG5vmBLUFS/V4+I2+5AzVFt2mj8hgmW5bjci6fRPcJOZDg==" length="4982082" type="application/octet-stream"/>
+      <description><![CDATA[<p>레시피 카드에 용량·원두를 적으면 물·얼음·단계가 다시 계산되고, 농도(연하게·진하게)도 카드에서 바로 고를 수 있어요. 이름이 빈위키(BeanWiki)로 바뀌었고, AI로 만들기에 스마트스토어·쿠팡 링크를 넣으면 사진으로 올리라고 안내해요.</p>]]></description>
+      <enclosure url="https://github.com/BONHOOW/BeanMu_Wiki/releases/download/v0.9.14/BeanWiki-0.9.14.dmg" sparkle:edSignature="lz7YufvVmDkmnIcQkF0QlfzjTZASzNU2sIDzMHYBGJW02PYCylLz+udE5ZdkDeJ4g35txEa0fmMzLO8Itge4Dg==" length="5056864" type="application/octet-stream"/>
     </item>
   </channel>
 </rss>
