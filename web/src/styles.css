@@ -495,6 +495,9 @@ body:has(.aipill) .toast { bottom: 104px; }
 .steps-edit > button { justify-self: start; }
 @media (max-width: 420px) { .step-row { grid-template-columns: 54px 58px minmax(0, 1fr) 28px; } .step-row > span { display: none; } }   /* 좁은 폰은 번호를 빼고 메모 칸을 넓게 */
 .sheet-foot > span.inline { flex: none; }
+.recipe-more { border-top: 1px solid var(--line); padding-top: 4px; }
+.recipe-more summary { cursor: pointer; padding: 8px 0; font-size: 14px; }
+.recipe-more[open] summary { margin-bottom: 8px; }
 @media (max-width: 759px) { .sheet-foot > span.inline > button { flex: 1; } }   /* 폰은 버튼 줄이 세로로 쌓이고 꽉 참 — 다른 창과 같게 */
 .brewlog { list-style: none; margin: 0; padding: 0; }
 .brewlog li + li { border-top: 1px solid var(--line); }

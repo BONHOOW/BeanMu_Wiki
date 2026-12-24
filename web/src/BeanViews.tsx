@@ -325,7 +325,7 @@ function RecipeCard({ bean, first, showServing, myGrinders, onCalibrate, onResto
       {onLog && onEdit && (
         <div className="card-actions">
           <button onClick={() => onLog(plan)}>기록하기</button>
-          <button onClick={() => onEdit(brew)}>{past ? '이 기록 편집' : '레시피 편집'}</button>
+          <button onClick={() => onEdit(brew)}>{brew.isFavorite ? '레시피 편집' : '이 기록 편집'}</button>
         </div>
       )}
     </div>
@@ -367,15 +367,17 @@ function PortionPicker({ brew, plan, portion, onChange }: { brew: Brew; plan: Br
   )
 }
 
-/** 추출 기록 전체(★ 레시피 포함, 최근 것 먼저) — 앱 '추출 기록' 카드와 같음. onEdit가 있으면(내 원두) 눌러서 편집 */
+/**
+ * 내려 마신 기록(★ 레시피는 위 카드에 있으니 빼고, 최근 것 먼저) — 사용자 2026-12-24: ★까지 넣으면 위 카드와 똑같아 보임.
+ * AI 보정·다시 가져오기로 ★가 떨어진 옛 레시피도 ★가 없어서 여기 보임. onEdit가 있으면(내 원두) 눌러서 편집
+ */
 function BrewLog({ bean, onAdd, onEdit }: { bean: Bean; onAdd?: () => void; onEdit?: (b: Brew) => void }) {
-  const log = brewLog(bean)
+  const log = brewLog(bean).filter((b) => !b.isFavorite)
   const row = (b: Brew) => (
     <>
       <span className="head">
         <b>{b.method}{b.variant && ` · ${b.variant}`}</b>
         <span className={`badge ${b.isIced ? 'iced' : 'hot'}`}>{b.isIced ? 'ICED' : 'HOT'}</span>
-        {b.isFavorite && <span className="star"><i aria-hidden>★</i> 기준</span>}
         {b.rating > 0 && <Stars rating={b.rating} />}
       </span>
       <span className="muted small block">{[new Date(b.date).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' }), ratioText(b.doseGrams, b.waterGrams), b.time].filter(Boolean).join(' · ')}</span>
@@ -390,7 +392,7 @@ function BrewLog({ bean, onAdd, onEdit }: { bean: Bean; onAdd?: () => void; onEd
       </div>
       {log.length ? (
         <ul className="brewlog">{log.map((b) => <li key={b.uuid}>{onEdit ? <button onClick={() => onEdit(b)}>{row(b)}</button> : <div>{row(b)}</div>}</li>)}</ul>
-      ) : <p className="muted small">아직 기록이 없어요.{onAdd && ' 내려 마신 뒤 기록을 남기면 날짜·평점과 함께 여기에 쌓입니다.'}</p>}
+      ) : <p className="muted small">아직 기록이 없어요.{onAdd && ' 내려 마신 뒤 레시피 카드의 기록하기로 날짜·평점·맛 메모를 남기면 여기에 쌓입니다.'}</p>}
     </div>
   )
 }
