@@ -3,13 +3,13 @@
   <channel>
     <title>BeanWiki</title>
     <item>
-      <title>버전 0.9.17</title>
-      <pubDate>Thu, 24 Dec 2026 05:55:00 +0000</pubDate>
-      <sparkle:version>32</sparkle:version>
-      <sparkle:shortVersionString>0.9.17</sparkle:shortVersionString>
+      <title>버전 0.9.18</title>
+      <pubDate>Thu, 24 Dec 2026 06:08:59 +0000</pubDate>
+      <sparkle:version>33</sparkle:version>
+      <sparkle:shortVersionString>0.9.18</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0.0</sparkle:minimumSystemVersion>
-      <description><![CDATA[<p>추출 기록과 레시피 편집이 나뉘었어요. 레시피 카드의 기록하기로 날짜·평점·맛 메모를 남기고, 레시피 편집으로 레시피 숫자를 고쳐요. 추출 기록에는 내려 마신 기록만 보여요.</p>]]></description>
-      <enclosure url="https://github.com/BONHOOW/BeanMu_Wiki/releases/download/v0.9.17/BeanWiki-0.9.17.dmg" sparkle:edSignature="4+3Y1ZBXVACpVTICULBRa5NsT524W1KCjm3PXG04eZAMuJTGZ3H/FaLtbLLdSDi2KDot9x0Ct+hLkKZRtxL7CA==" length="5254557" type="application/octet-stream"/>
+      <description><![CDATA[<p>새 기록의 평점이 비어 있는 채로 시작해요(예전엔 별 3개가 미리 채워져 있었어요).</p>]]></description>
+      <enclosure url="https://github.com/BONHOOW/BeanMu_Wiki/releases/download/v0.9.18/BeanWiki-0.9.18.dmg" sparkle:edSignature="Sv9bwOzM5RKCf2/cESJgWEoQZPkdB5VX1knjZojQo6PPOXwf9/IiTLmAENHNNWgcadyUC4lnruv/VWuxeBC/CA==" length="5254997" type="application/octet-stream"/>
     </item>
   </channel>
 </rss>
