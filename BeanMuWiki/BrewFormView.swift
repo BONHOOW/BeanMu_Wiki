@@ -21,6 +21,7 @@ struct BrewFormView: View {
     /// template = 원두 문서에서 지금 보이는 레시피(고른 서빙 탭의 첫 카드). 없으면 HOT ★ → ICED ★ → 최근 기록
     init(bean: Bean, template: Brew? = nil) {
         let brew = Brew(template: template ?? bean.favoriteBrew)
+        brew.rating = 0   // Brew 기본값 3이 그대로 저장되면 매기지 않은 평점이 남는다(웹 newBrew도 0)
         _brew = State(initialValue: brew)
         _before = State(initialValue: Snapshot.BrewDTO(brew))
         self.bean = bean

@@ -551,10 +551,41 @@ final class UserJourneyTests: XCTestCase {
         log.tap()
         XCTAssertTrue(app.buttons["recipeToggle"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.textFields["doseField"].exists)   // 레시피 숫자는 접혀 있다
-        app.buttons["4점"].tap()
+        app.buttons["1점"].tap()   // 시드 평점(5·4·3)과 겹치지 않게
         app.buttons["저장"].tap()
         XCTAssertTrue(app.buttons["저장"].waitForNonExistence(timeout: 3))
-        scrollTo(app.buttons.matching(NSPredicate(format: "label CONTAINS '평점 4점'")).firstMatch)   // 추출 기록에 새 행
+        let newRow = app.buttons.matching(NSPredicate(format: "label CONTAINS '평점 1점'")).firstMatch
+        scrollTo(newRow)   // 추출 기록에 새 행
+
+        // ★ 기준 레시피로 → 목록에서 빠지고 카드가 된다
+        newRow.tap()
+        let promote = app.buttons["promoteButton"]
+        XCTAssertTrue(promote.waitForExistence(timeout: 3))
+        promote.tap()
+        XCTAssertTrue(newRow.waitForNonExistence(timeout: 3))
+
+        // 기록 삭제(확인 후) → 행이 사라진다
+        let aero = app.buttons.matching(NSPredicate(format: "label CONTAINS '에어로프레스'")).firstMatch
+        scrollTo(aero)
+        aero.tap()
+        let delete = app.buttons["이 기록 삭제"]
+        scrollTo(delete)
+        delete.tap()
+        let dialog = app.sheets.firstMatch
+        XCTAssertTrue(dialog.waitForExistence(timeout: 3))
+        dialog.buttons["삭제"].tap()
+        XCTAssertTrue(aero.waitForNonExistence(timeout: 3))
+
+        // 레시피 삭제 — 시트를 띄운 카드가 함께 사라져도 문제없이 원두 화면으로
+        scrollTo(edit)
+        edit.tap()
+        let deleteRecipe = app.buttons["이 레시피 삭제"]
+        scrollTo(deleteRecipe)
+        deleteRecipe.tap()
+        XCTAssertTrue(dialog.waitForExistence(timeout: 3))
+        dialog.buttons["삭제"].tap()
+        XCTAssertTrue(deleteRecipe.waitForNonExistence(timeout: 3))
+        scrollTo(app.buttons["기록 추가"])
     }
 
     /// 업데이트 공지: -debugNotice면 켤 때 '새로워진 점'이 뜨고 확인으로 닫힌다. 설정 '업데이트 소식'으로 다시 볼 수 있다.
