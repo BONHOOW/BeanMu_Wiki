@@ -165,11 +165,12 @@ struct AIRecipeSheet: View {
     private var thumbnails: some View {
         ScrollView(.horizontal) {
             HStack {
-                ForEach(job.photos.indices, id: \.self) { i in
-                    (Image(data: job.photos[i]) ?? Image(systemName: "photo"))
+                // 값으로 돈다: 사진이 비면(저장·버리기·빼기) Form이 지워질 행을 옛 인덱스로 한 번 더 그려 job.photos[i]가 범위 밖 → 앱 종료(2026-12-24 아이폰 "생성 다되면 튕김")
+                ForEach(Array(job.photos.enumerated()), id: \.offset) { i, data in
+                    (Image(data: data) ?? Image(systemName: "photo"))
                         .resizable().scaledToFill().frame(width: 72, height: 72).clipShape(.rect(cornerRadius: 8))
                         .overlay(alignment: .topTrailing) {
-                            Button("사진 \(i + 1) 빼기", systemImage: "xmark.circle.fill") { job.photos.remove(at: i) }
+                            Button("사진 \(i + 1) 빼기", systemImage: "xmark.circle.fill") { if job.photos.indices.contains(i) { job.photos.remove(at: i) } }
                                 .labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.white, .black.opacity(0.6))
                         }
                 }

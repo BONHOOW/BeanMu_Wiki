@@ -27,6 +27,10 @@ struct BeanListView: View {
                     if CommandLine.arguments.contains("-debugOpen") { selection = debugBean(in: beans) }
                     if CommandLine.arguments.contains("-debugSettings") { showingSettings = true }   // 스크린샷용(Mac MacRootView와 같은 인자)
                     if CommandLine.arguments.contains("-debugAI") { AIJob.shared.open = true }
+                    if CommandLine.arguments.contains("-debugAIPhoto") {   // UI 테스트용: 사진 1장이 든 AI 창(테스트 프로세스 클립보드는 앱에 안 닿음)
+                        AIJob.shared.photos = [Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")!]
+                        AIJob.shared.open = true
+                    }
                 }
                 #endif
                 .overlay {

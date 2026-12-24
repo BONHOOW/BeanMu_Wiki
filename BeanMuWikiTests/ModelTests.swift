@@ -567,6 +567,34 @@ struct ImportTests {
         #expect(bean.cupNotes == ["꽃향", "레몬", "유자", "라벤더", "복숭아"])
     }
 
+    /// AI로 만든 원두 사진: 링크만 줬을 때 판매 페이지의 대표 이미지(og:image) 주소를 찾는다
+    @Test func pageImageFromMetaTags() {
+        let base = URL(string: "https://shop.example.com/product/12")!
+        #expect(AIRecipe.pageImageURL(html: #"<head><meta content="https://cdn.example.com/a.jpg?x=1&amp;y=2" property="og:image" /></head>"#, base: base)?.absoluteString
+                == "https://cdn.example.com/a.jpg?x=1&y=2")   // 속성 순서가 반대, &amp;
+        #expect(AIRecipe.pageImageURL(html: "<META PROPERTY='og:image' CONTENT='/web/upload/bean.png'>", base: base)?.absoluteString
+                == "https://shop.example.com/web/upload/bean.png")   // 대문자·홑따옴표·상대 주소
+        #expect(AIRecipe.pageImageURL(html: #"<meta name="twitter:image" content="https://t.example.com/b.jpg">"#, base: base)?.absoluteString == "https://t.example.com/b.jpg")
+        #expect(AIRecipe.pageImageURL(html: #"<meta property="og:title" content="원두"><meta property="og:image" content="javascript:alert(1)">"#, base: base) == nil)
+    }
+
+    /// AI로 만든 원두 저장: 올린 사진 첫 장이 원두 사진이 된다. 이미 사진이 있는 원두는 그대로
+    @Test func aiSaveUsesFirstPhoto() throws {
+        let container = try makeContainer(); let context = container.mainContext
+        let png = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="))
+        let job = AIJob()
+        job.photos = [png]
+        job.phase = .draft(try BeanImport.parse(#"{"bean": {"name": "사진 원두"}}"#), model: "t", pageRead: nil)
+        let bean = try #require(job.save(into: context, existing: []))
+        #expect(bean.photo != nil && bean.photoUpdatedAt != nil && job.photos.isEmpty)
+
+        let mine = Data([1, 2, 3]); bean.photo = mine
+        job.photos = [png]
+        job.phase = .draft(try BeanImport.parse(#"{"bean": {"name": "사진 원두"}}"#), model: "t", pageRead: nil)
+        _ = job.save(into: context, existing: [bean])
+        #expect(bean.photo == mine)
+    }
+
     /// 목록에 없는 값은 원문 그대로 남긴다 (회색 칩으로 표시)
     @Test func applyKeepsUnknownValues() throws {
         let container = try makeContainer(); let context = container.mainContext

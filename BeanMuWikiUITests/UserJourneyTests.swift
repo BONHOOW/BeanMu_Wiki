@@ -621,6 +621,18 @@ final class UserJourneyTests: XCTestCase {
     }
 
     /// AI로 만들기 '이번 요청 장비': 계정 내 장비(-debugGrinders로 주입)로 시작하고, 칩을 고치면 이번 요청에만 남는다(닫았다 열어도 유지, 계정 값은 그대로)
+    /// AI 창: 붙여 넣은 사진을 빼서 사진이 0장이 되어도 앱이 죽지 않는다(2026-12-24 사용자 "생성 다되면 튕김" — 저장·버리기가 사진을 비울 때와 같은 길:
+    /// 썸네일 ForEach가 인덱스로 job.photos[i]를 읽어, 지워진 뒤 남은 행이 범위 밖을 읽었다)
+    func testAIPhotoRemovalDoesNotCrash() {
+        app.launchArguments += ["-seed", "-debugAIPhoto"]
+        app.launch()
+        let remove = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '빼기'")).firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 8))
+        remove.tap()
+        XCTAssertTrue(remove.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["붙여넣기"].exists)   // 앱이 살아 있다
+    }
+
     func testAIRequestEquipmentSeedsFromAccount() {
         app.launchArguments += ["-seed", "-debugGrinders", "코만단테 C40"]
         app.launch()

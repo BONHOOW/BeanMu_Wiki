@@ -66,6 +66,42 @@ enum AIRecipe {
 
     /// equipment 필드만 바꾼다(updateMask) — 마스크 없이 쓰면 회원 문서 전체(이름·사진·원두 수)가 지워진다.
     /// 회원 문서가 없으면(웹에 한 번도 안 들어온 계정) 만들지 않는다 — 웹 팀원 목록에 이름 없는 회원이 생기지 않게
+    /// 판매 페이지 HTML의 대표 이미지 주소 — og:image → og:image:secure_url → twitter:image(속성 순서·따옴표 무관, 상대 주소는 페이지 기준). 없으면 nil
+    nonisolated static func pageImageURL(html: String, base: URL) -> URL? {
+        let tags = html.matches(of: /<meta\b[^>]*>/.ignoresCase()).map { String($0.output) }
+        func attr(_ tag: String, _ name: String) -> String? {
+            guard let re = try? Regex("\\b\(name)\\s*=\\s*[\"']([^\"']*)[\"']").ignoresCase(),
+                  let m = tag.firstMatch(of: re), let v = m.output[1].substring else { return nil }
+            return String(v)
+        }
+        for key in ["og:image", "og:image:secure_url", "twitter:image"] {
+            guard let tag = tags.first(where: { (attr($0, "property") ?? attr($0, "name"))?.lowercased() == key }),
+                  let content = attr(tag, "content")?.replacingOccurrences(of: "&amp;", with: "&").trimmingCharacters(in: .whitespaces), !content.isEmpty,
+                  let url = URL(string: content, relativeTo: base)?.absoluteURL, ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { continue }
+            return url
+        }
+        return nil
+    }
+
+    /// 링크만으로 만든 원두에 판매 페이지 대표 이미지를 붙인다. 이미지 없음·네트워크 실패는 조용히 넘어간다(사진은 덤).
+    /// 2026-12-24 실측: 팀 원두 판매 페이지 12곳(imweb·cafe24·고도몰·스마트스토어 등) 모두 og:image 있음
+    static func attachPageImage(_ page: URL, to bean: Bean) async {
+        var request = URLRequest(url: page, timeoutInterval: 15)
+        request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")   // 기본 UA를 막는 쇼핑몰이 있다
+        guard let (html, _) = try? await URLSession.shared.data(for: request),
+              let image = pageImageURL(html: String(decoding: html, as: UTF8.self), base: page),   // EUC-KR 페이지도 주소(ASCII)는 그대로 읽힌다
+              let (data, _) = try? await URLSession.shared.data(from: https(image)),
+              let small = Bean.compressedPhoto(data),
+              bean.modelContext != nil, bean.photo == nil else { return }   // 그 사이 지웠거나 직접 사진을 넣었으면 그대로
+        bean.photo = small; bean.photoUpdatedAt = .now
+    }
+
+    /// http 이미지는 ATS가 막는다 → https로 (프릳츠 og:image가 http)
+    private static func https(_ u: URL) -> URL {
+        guard u.scheme?.lowercased() == "http", var c = URLComponents(url: u, resolvingAgainstBaseURL: false) else { return u }
+        c.scheme = "https"; return c.url ?? u
+    }
+
     static func saveEquipment(_ e: Equipment, _ auth: GoogleAuth) async throws {
         let (token, uid) = try await firebaseUser(auth)
         var req = URLRequest(url: try await memberURL(uid, "updateMask.fieldPaths=equipment&currentDocument.exists=true"))
@@ -466,10 +502,25 @@ extension AIRecipe {
     func save(into context: ModelContext, existing: [Bean]) -> Bean? {
         guard case .draft(let imp, _, _) = phase else { return nil }
         let bean = imp.apply(to: context, existing: existing, regenerate: true)
+        // 원두 사진(사진이 없는 원두만): 올린 사진 첫 장, 링크만 줬으면 판매 페이지 대표 이미지(상품 카드 사진) — 2026-12-24 사용자 요청
+        if bean.photo == nil {
+            if let first = photos.first, let small = Bean.compressedPhoto(first) {
+                bean.photo = small; bean.photoUpdatedAt = .now
+            } else if let page = pageURL(url) {
+                Task { await AIRecipe.attachPageImage(page, to: bean) }
+            }
+        }
         reset()
         open = false
         saved = bean
         return bean
+    }
+
+    /// "fritz.co.kr/…"처럼 스킴이 없어도 https로 (Bean.pageURL과 같은 규칙)
+    private func pageURL(_ s: String) -> URL? {
+        let s = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty, let u = URL(string: s.contains("://") ? s : "https://" + s), ["http", "https"].contains(u.scheme?.lowercased() ?? ""), u.host() != nil else { return nil }
+        return u
     }
 
     /// 입력까지 비운다 (저장·버리기)
