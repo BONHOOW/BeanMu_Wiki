@@ -3,13 +3,13 @@
   <channel>
     <title>BeanWiki</title>
     <item>
-      <title>버전 0.9.16</title>
-      <pubDate>Wed, 16 Dec 2026 08:28:42 +0000</pubDate>
-      <sparkle:version>31</sparkle:version>
-      <sparkle:shortVersionString>0.9.16</sparkle:shortVersionString>
+      <title>버전 0.9.17</title>
+      <pubDate>Thu, 24 Dec 2026 05:55:00 +0000</pubDate>
+      <sparkle:version>32</sparkle:version>
+      <sparkle:shortVersionString>0.9.17</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0.0</sparkle:minimumSystemVersion>
-      <description><![CDATA[<p>원두마다 별점(1~5)과 ♡ 즐겨찾기를 남길 수 있어요. 목록은 별점순으로 정렬하고, 사이드바 '즐겨찾기'에서 모아 봐요. 웹에서 남긴 별점·즐겨찾기와도 동기화돼요.</p>]]></description>
-      <enclosure url="https://github.com/BONHOOW/BeanMu_Wiki/releases/download/v0.9.16/BeanWiki-0.9.16.dmg" sparkle:edSignature="UedvGw1FVVi8GoQgkWVh3W2VsXTQoZIuDVO08Ua25OGQGWPM+9VVIAtDlh4NsrwP5fQa2wC4lWLQg2XF4D66Ag==" length="5192460" type="application/octet-stream"/>
+      <description><![CDATA[<p>추출 기록과 레시피 편집이 나뉘었어요. 레시피 카드의 기록하기로 날짜·평점·맛 메모를 남기고, 레시피 편집으로 레시피 숫자를 고쳐요. 추출 기록에는 내려 마신 기록만 보여요.</p>]]></description>
+      <enclosure url="https://github.com/BONHOOW/BeanMu_Wiki/releases/download/v0.9.17/BeanWiki-0.9.17.dmg" sparkle:edSignature="4+3Y1ZBXVACpVTICULBRa5NsT524W1KCjm3PXG04eZAMuJTGZ3H/FaLtbLLdSDi2KDot9x0Ct+hLkKZRtxL7CA==" length="5254557" type="application/octet-stream"/>
     </item>
   </channel>
 </rss>
