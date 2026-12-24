@@ -3,13 +3,13 @@
   <channel>
     <title>BeanWiki</title>
     <item>
-      <title>버전 0.9.18</title>
-      <pubDate>Thu, 24 Dec 2026 06:08:59 +0000</pubDate>
-      <sparkle:version>33</sparkle:version>
-      <sparkle:shortVersionString>0.9.18</sparkle:shortVersionString>
+      <title>버전 0.9.19</title>
+      <pubDate>Thu, 24 Dec 2026 06:53:42 +0000</pubDate>
+      <sparkle:version>34</sparkle:version>
+      <sparkle:shortVersionString>0.9.19</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0.0</sparkle:minimumSystemVersion>
-      <description><![CDATA[<p>새 기록의 평점이 비어 있는 채로 시작해요(예전엔 별 3개가 미리 채워져 있었어요).</p>]]></description>
-      <enclosure url="https://github.com/BONHOOW/BeanMu_Wiki/releases/download/v0.9.18/BeanWiki-0.9.18.dmg" sparkle:edSignature="Sv9bwOzM5RKCf2/cESJgWEoQZPkdB5VX1knjZojQo6PPOXwf9/IiTLmAENHNNWgcadyUC4lnruv/VWuxeBC/CA==" length="5254997" type="application/octet-stream"/>
+      <description><![CDATA[<p>AI로 만든 원두에 사진이 들어가요. 올린 사진이 있으면 그 사진, 링크만 넣었으면 판매 페이지의 상품 사진을 원두 사진으로 써요. 아이폰에서 AI로 만들기를 저장한 뒤 앱이 꺼지던 문제도 고쳤어요.</p>]]></description>
+      <enclosure url="https://github.com/BONHOOW/BeanMu_Wiki/releases/download/v0.9.19/BeanWiki-0.9.19.dmg" sparkle:edSignature="eCrrNWo+NYkgKKNRgqckOo9g0iHFP1TUQ+fjI43j2s6M8gRlaOm1sGkV3dqdCjwBqUExfr4XIR2KlKiDA5psDA==" length="5279576" type="application/octet-stream"/>
     </item>
   </channel>
 </rss>
