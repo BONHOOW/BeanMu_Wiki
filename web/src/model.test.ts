@@ -467,11 +467,11 @@ describe('추출 기록 남기기·편집 (2026-12-24 팀원 피드백)', () => 
   const bean: Bean = { ...imp.bean, id: 'B', updatedAt: T, brews: [star, ...imp.brews.slice(1)] }
 
   it('a new log copies only the recipe, never the calibration title, rating or star', () => {
-    const log = newBrew(bean, star)
+    const log = newBrew(star)
     expect([log.notes, log.rating, log.isFavorite, log.uuid === star.uuid]).toEqual(['', 0, false, false])
     expect(log.steps).toEqual(star.steps)
     expect(log.steps).not.toBe(star.steps)
-    expect(newBrew({ ...bean, brews: [] }).isFavorite).toBe(true)   // 원두의 첫 기록은 ★(앱과 같음)
+    expect(newBrew().isFavorite).toBe(false)   // 원두의 첫 기록도 ★가 아니다 — ★는 '★ 기준 레시피로'로만(2026-12-24, 앱과 같음)
   })
 
   it('reads the form into the types the app decodes (numbers, integer seconds and temperature)', () => {
@@ -496,7 +496,7 @@ describe('추출 기록 남기기·편집 (2026-12-24 팀원 피드백)', () => 
     expect(edited.brews[0].time).toBe('3:10')
     expect(edited.brews[0].updatedAt! > T && edited.updatedAt > T).toBe(true)
 
-    const log = newBrew(bean, star)
+    const log = newBrew(star)
     const logged = upsertBrew(bean, log)
     expect(logged.brews).toHaveLength(bean.brews.length + 1)
     expect(logged.brews.filter((b) => b.isFavorite)).toHaveLength(bean.brews.filter((b) => b.isFavorite).length)   // 기록은 ★를 건드리지 않음

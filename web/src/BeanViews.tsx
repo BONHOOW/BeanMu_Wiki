@@ -72,7 +72,7 @@ export function BeanDetail({ uid, me, beanId, own, serving }: { uid: string; me:
       <Recipes bean={bean} initial={serving === 'hot' ? false : serving === 'iced' ? true : undefined} onCalibrate={setCalibrating}
         myGrinders={equipment?.grinders} empty={<NoRecipes own={own} />}
         onRestore={own ? (b) => saveBeans(uid, [restoreBrew(bean, b)]) : undefined}
-        onLog={own ? (b) => setBrewing({ brew: newBrew(bean, b), isNew: true }) : undefined}
+        onLog={own ? (b) => setBrewing({ brew: newBrew(b), isNew: true }) : undefined}
         onEdit={own ? (b) => setBrewing({ brew: b, isNew: false }) : undefined} />
 
       {bean.memo && (
@@ -89,7 +89,7 @@ export function BeanDetail({ uid, me, beanId, own, serving }: { uid: string; me:
         </dl>
       </div>
       <BrewLog bean={bean} onEdit={own ? (b) => setBrewing({ brew: b, isNew: false }) : undefined}
-        onAdd={own ? () => { const iced = remembered('serving') !== 'hot'; setBrewing({ brew: newBrew(bean, recipeCards(bean, iced)[0] ?? recipeCards(bean, !iced)[0]), isNew: true }) } : undefined} />
+        onAdd={own ? () => { const iced = remembered('serving') !== 'hot'; setBrewing({ brew: newBrew(recipeCards(bean, iced)[0] ?? recipeCards(bean, !iced)[0]), isNew: true }) } : undefined} />
       {own && (
         <p className="muted small"><button className="link danger" onClick={remove}>이 원두 삭제</button></p>
       )}

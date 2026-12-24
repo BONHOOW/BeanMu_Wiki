@@ -371,11 +371,11 @@ export function restoreBrew(bean: Bean, brew: Brew): Bean {
 
 // MARK: - 추출 기록 남기기·편집 (앱 BrewFormView와 같은 규칙 — 2026-12-24 팀원 피드백 "추출로그 기록", "레시피 수동 수정")
 
-/** 새 기록: 레시피 값만 복사(앱 Brew.copyRecipe) — 날짜·평점·★·노트는 비움(노트의 '보정 N차'가 따라오면 보정으로 셈). 원두의 첫 기록이면 ★ */
-export function newBrew(bean: Bean, t?: Brew): Brew {
+/** 새 기록: 레시피 값만 복사(앱 Brew.copyRecipe) — 날짜·평점·★·노트는 비움(노트의 '보정 N차'가 따라오면 보정으로 셈) */
+export function newBrew(t?: Brew): Brew {
   const at = now()
   return {
-    uuid: uuid(), date: at, updatedAt: at, notes: '', rating: 0, isFavorite: !bean.brews.length,
+    uuid: uuid(), date: at, updatedAt: at, notes: '', rating: 0, isFavorite: false,   // 기록은 ★가 되지 않는다(★는 '★ 기준 레시피로'로만, 앱과 같음 2026-12-24)
     method: t?.method ?? 'V60', isIced: t?.isIced ?? false, variant: t?.variant ?? '', doseGrams: t?.doseGrams ?? null, waterGrams: t?.waterGrams ?? null,
     iceGrams: t?.iceGrams ?? null, waterTempC: t?.waterTempC ?? null, grind: t?.grind ?? '', time: t?.time ?? '', steps: (t?.steps ?? []).map((s) => ({ ...s })),
   }

@@ -43,7 +43,9 @@ struct BeanRecipeCard: View {
     @State private var notesExpanded = false
     @State private var portion = Portion()
     @State private var calibrating: Brew?   // AI 맛 보정 시트 (지금 고른 드리퍼의 레시피)
-    @Environment(\.readOnly) private var readOnly   // 팀원 원두: 보정 없음
+    @State private var logging: Brew?   // 기록하기 — 용량·농도를 바꾼 양(plan)으로 새 기록
+    @State private var editing: Brew?   // 레시피 편집 — 원래 레시피(brew). plan은 같은 uuid의 사본이라 넘기면 안 된다
+    @Environment(\.readOnly) private var readOnly   // 팀원 원두: 보정·기록·편집 없음
 
     var body: some View {
         let siblings = first.bean?.dripperSiblings(of: first) ?? [first]
@@ -109,11 +111,20 @@ struct BeanRecipeCard: View {
                 }
                 .buttonStyle(.bordered).controlSize(.large)
                 .accessibilityIdentifier("calibrate")
+                HStack(spacing: Theme.s8) {
+                    Button { logging = plan } label: { Text("기록하기").frame(maxWidth: .infinity) }
+                        .accessibilityIdentifier("logBrew")
+                    Button { editing = brew } label: { Text(brew.isFavorite ? "레시피 편집" : "이 기록 편집").frame(maxWidth: .infinity) }
+                        .accessibilityIdentifier("editRecipe")
+                }
+                .buttonStyle(.bordered).controlSize(.large)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardStyle()
         .sheet(item: $calibrating) { CalibrateSheet(brew: $0) }
+        .sheet(item: $logging) { plan in if let bean = first.bean { BrewFormView(bean: bean, template: plan) } }
+        .sheet(item: $editing) { BrewFormView(brew: $0) }
     }
 }
 

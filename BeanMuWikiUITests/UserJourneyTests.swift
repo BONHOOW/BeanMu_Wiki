@@ -126,6 +126,7 @@ final class UserJourneyTests: XCTestCase {
         XCTAssertTrue(addBrew.waitForExistence(timeout: 3))
         XCTAssertTrue(element(containing: "케냐").exists)   // 상세 원산지 행
         addBrew.tap()
+        app.buttons["recipeToggle"].tap()   // 기록 폼은 레시피 숫자를 '내린 레시피'로 접어 둔다
         let dose = app.textFields["doseField"]
         XCTAssertTrue(dose.waitForExistence(timeout: 3))
         dose.tap(); dose.typeText("15")
@@ -217,11 +218,12 @@ final class UserJourneyTests: XCTestCase {
         let addBrew = app.buttons["기록 추가"]
         scrollTo(addBrew)   // 원산지 행이 많은 원두는 "추출 카드 열기" 아래의 이 행이 화면 밖일 수 있다
         addBrew.tap()
+        app.buttons["recipeToggle"].tap()
+        scrollTo(app.textFields["stepTime3"])   // 단계는 맛 메모·내린 레시피·추출 조건 아래
 
         let time0 = app.textFields["stepTime0"]
         XCTAssertTrue(time0.waitForExistence(timeout: 3))
         XCTAssertEqual(time0.value as? String, "0:00")
-        XCTAssertTrue(app.textFields["stepTime3"].exists)
 
         app.cells.containing(.textField, identifier: "stepTime0").firstMatch.swipeLeft()
         let delete = app.buttons.matching(NSPredicate(format: "label == '삭제' OR label == 'Delete'")).firstMatch
@@ -504,6 +506,7 @@ final class UserJourneyTests: XCTestCase {
         let addBrew = app.buttons["기록 추가"]
         scrollTo(addBrew)
         addBrew.tap()
+        app.buttons["recipeToggle"].tap()
         let dose = app.textFields["doseField"]
         XCTAssertTrue(dose.waitForExistence(timeout: 3))
         XCTAssertEqual(dose.value as? String, "20")   // 보고 있던 ICED 탭의 ★로 채움
@@ -525,6 +528,33 @@ final class UserJourneyTests: XCTestCase {
         scrollTo(element(containing: "에어로프레스"))
         // ★ ICED 기준 레시피 행 + 시드 ICED 기록 + 새 ICED 기록 → 최소 2개
         XCTAssertGreaterThanOrEqual(app.buttons.matching(NSPredicate(format: "label CONTAINS 'ICED'")).count, 2)
+    }
+
+    /// 레시피 카드의 '레시피 편집'은 레시피 숫자만(평점 없음), '기록하기'는 날짜·시간·평점·맛 메모 + 접힌 '내린 레시피' → 저장하면 추출 기록에 쌓인다(2026-12-24)
+    func testRecipeEditVsRecord() {
+        app.launchArguments.append("-seed")
+        app.launch()
+        let row = element(containing: "에티오피아 예가체프 G1")
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        let edit = app.buttons["editRecipe"]
+        scrollTo(edit)
+        XCTAssertEqual(edit.label, "레시피 편집")
+        edit.tap()
+        XCTAssertTrue(app.textFields["doseField"].waitForExistence(timeout: 3))   // 펼칠 필요 없음
+        XCTAssertFalse(app.buttons["1점"].exists)   // 평점 없음
+        XCTAssertFalse(app.buttons["recipeToggle"].exists)
+        app.buttons["완료"].tap()
+
+        let log = app.buttons["logBrew"]
+        scrollTo(log)
+        log.tap()
+        XCTAssertTrue(app.buttons["recipeToggle"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.textFields["doseField"].exists)   // 레시피 숫자는 접혀 있다
+        app.buttons["4점"].tap()
+        app.buttons["저장"].tap()
+        XCTAssertTrue(app.buttons["저장"].waitForNonExistence(timeout: 3))
+        scrollTo(app.buttons.matching(NSPredicate(format: "label CONTAINS '평점 4점'")).firstMatch)   // 추출 기록에 새 행
     }
 
     /// 업데이트 공지: -debugNotice면 켤 때 '새로워진 점'이 뜨고 확인으로 닫힌다. 설정 '업데이트 소식'으로 다시 볼 수 있다.

@@ -74,11 +74,13 @@ final class LayoutTests: XCTestCase {
 
         openSeedDetail()
         app.buttons["기록 추가"].tap()
+        app.buttons["recipeToggle"].tap()   // 기록 폼은 레시피 숫자를 '내린 레시피'로 접어 둔다
         let dose = app.textFields["doseField"]
         XCTAssertTrue(dose.waitForExistence(timeout: 3))
         XCTAssertTrue((40...screen.width).contains(dose.frame.width), "원두 g 필드 폭 \(dose.frame.width)")   // iOS는 행 나머지를 채운다
         XCTAssertLessThanOrEqual(dose.frame.maxX, screen.maxX, "원두 g 필드가 오른쪽 밖 \(dose.frame)")
         let time0 = app.textFields["stepTime0"]
+        if !time0.exists { app.swipeUp() }   // 단계는 맛 메모·내린 레시피·추출 조건 아래
         if !time0.exists { app.buttons["addStepButton"].tap() }
         XCTAssertTrue(time0.waitForExistence(timeout: 3))
         XCTAssertTrue((36...110).contains(time0.frame.width), "단계 시각 필드 폭 \(time0.frame.width)")

@@ -16,7 +16,8 @@ struct BeanDetailView: View {
     @State private var tableSelection: Set<Brew.ID> = []
     #endif
 
-    private var brews: [Brew] { bean.brews.sorted { $0.date > $1.date } }
+    /// 내려 마신 기록(★ 레시피는 위 카드에 있으니 뺀다 — 2026-12-24 사용자: ★까지 넣으면 카드와 똑같아 보임). AI 보정·다시 가져오기로 ★가 떨어진 옛 레시피는 여기 보인다
+    private var brews: [Brew] { bean.brews.filter { !$0.isFavorite }.sorted { $0.date > $1.date } }
 
     /// 인포박스 행. groups가 있으면 국기/색 점 배지, rounded는 숫자 데이터(고도)
     private struct InfoRow: Identifiable {
@@ -249,9 +250,9 @@ struct BeanDetailView: View {
             }
         } content: {
             VStack(alignment: .leading, spacing: 0) {
-                // 기준 레시피는 위 레시피 카드에서 보고, 여기는 마셔 본 기록 전체
                 if brews.isEmpty {
-                    Text("아직 기록이 없습니다").font(.subheadline).foregroundStyle(Color.muted).padding(Theme.s12)
+                    Text(readOnly ? "아직 기록이 없습니다" : "아직 기록이 없습니다. 내려 마신 뒤 레시피 카드의 기록하기로 날짜·평점·맛 메모를 남기면 여기에 쌓입니다.")
+                        .font(.subheadline).foregroundStyle(Color.muted).padding(Theme.s12)
                 } else {
                     history
                 }
@@ -272,9 +273,6 @@ struct BeanDetailView: View {
             TableColumn("비율") { Text($0.ratioText ?? "—").fontDesign(.rounded).monospacedDigit() }.width(48)
             TableColumn("시간") { Text($0.time.isEmpty ? "—" : $0.time).fontDesign(.rounded).monospacedDigit() }.width(48)
             TableColumn("평점") { Stars(rating: $0.rating) }.width(88)
-            TableColumn("★") { brew in
-                if brew.isFavorite { Image(systemName: "star.fill").foregroundStyle(Color.cherry) }
-            }.width(24)
         }
         .tableStyle(.inset)
         .contextMenu(forSelectionType: Brew.ID.self) { ids in
@@ -389,7 +387,6 @@ private struct BrewRow: View {
             HStack(spacing: 6) {
                 Text(brew.method).font(.headline)
                 ServingChip(brew: brew)
-                if brew.isFavorite { Image(systemName: "star.fill").font(.caption).foregroundStyle(Color.cherry) }
                 Spacer()
                 Stars(rating: brew.rating)
             }
