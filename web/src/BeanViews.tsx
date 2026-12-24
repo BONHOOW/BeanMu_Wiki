@@ -321,10 +321,10 @@ function RecipeCard({ bean, first, showServing, myGrinders, onCalibrate, onResto
         </details>
       )}
       {onCalibrate && !past && <button className="calibrate" onClick={() => onCalibrate(brew)}>✨ AI 맛 보정</button>}
-      {/* 내려 마신 것을 기록으로 · 레시피를 직접 고치기 — 2026-12-24 팀원 피드백(앱 '기록하기'·기록 편집과 같음). 폼엔 원래 레시피(brew)를: plan은 uuid가 같은 보기용 사본 */}
+      {/* 내려 마신 것을 기록으로 · 레시피를 직접 고치기 — 2026-12-24 팀원 피드백. 기록하기는 앱처럼 용량·농도를 바꾼 양(plan, 새 uuid를 받음), 편집은 원래 레시피(brew) — plan은 uuid가 같은 보기용 사본 */}
       {onLog && onEdit && (
         <div className="card-actions">
-          <button onClick={() => onLog(brew)}>기록하기</button>
+          <button onClick={() => onLog(plan)}>기록하기</button>
           <button onClick={() => onEdit(brew)}>{past ? '이 기록 편집' : '레시피 편집'}</button>
         </div>
       )}

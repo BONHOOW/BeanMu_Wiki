@@ -493,7 +493,9 @@ body:has(.aipill) .toast { bottom: 104px; }
 .step-row { display: grid; grid-template-columns: 18px 64px 72px minmax(0, 1fr) 32px; gap: 6px; align-items: center; }
 .step-row input { min-width: 0; }
 .steps-edit > button { justify-self: start; }
+@media (max-width: 420px) { .step-row { grid-template-columns: 54px 58px minmax(0, 1fr) 28px; } .step-row > span { display: none; } }   /* 좁은 폰은 번호를 빼고 메모 칸을 넓게 */
 .sheet-foot > span.inline { flex: none; }
+@media (max-width: 759px) { .sheet-foot > span.inline > button { flex: 1; } }   /* 폰은 버튼 줄이 세로로 쌓이고 꽉 참 — 다른 창과 같게 */
 .brewlog { list-style: none; margin: 0; padding: 0; }
 .brewlog li + li { border-top: 1px solid var(--line); }
 .brewlog li > * { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; width: 100%; padding: 10px 0; text-align: left; }   /* 칸을 안 정하면 버튼 안 그리드가 가운데로 모임 */

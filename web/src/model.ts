@@ -406,20 +406,20 @@ export function brewFromForm(base: Brew, f: BrewForm): Brew | string {
   const steps: Step[] = []
   for (const [i, s] of f.steps.entries()) {
     if (!s.at.trim() && !s.grams.trim() && !s.note.trim()) continue   // 빈 줄은 버림
-    const at = secondsFrom(s.at), g = amount(s.grams)
+    const at = secondsFrom(s.at), g = s.grams.trim() === '0' ? 0 : amount(s.grams)   // 0g 단계(린싱·대기)도 있음
     if (at === null) return `${i + 1}단계 시각을 0:30처럼 적어 주세요`
     if (g === null) return `${i + 1}단계 g을 숫자로 적어 주세요`
     steps.push({ atSeconds: at, grams: g, note: s.note.trim() })
   }
   const water = f.water.trim() ? amount(f.water) : steps.at(-1)?.grams ?? null
   if (water === null && f.water.trim()) return '물 총량을 숫자로 적어 주세요'
-  if (!f.method.trim()) return '추출 방식을 골라 주세요'
+  if (!f.method) return '추출 방식을 골라 주세요'
   if (!f.date || Number.isNaN(Date.parse(f.date))) return '날짜를 확인해 주세요'
   const date = f.date === localTime(base.date) ? base.date : new Date(f.date).toISOString()
   return {
-    ...base, isIced: f.isIced, date, method: f.method.trim(), doseGrams: dose as number | null, iceGrams: ice as number | null,
+    ...base, isIced: f.isIced, date, method: f.method, doseGrams: dose as number | null, iceGrams: ice as number | null,
     waterTempC: temp === null ? null : Math.round(temp as number), grind: f.grind.trim(), steps, waterGrams: water, time: f.time.trim(),
-    rating: Math.max(0, Math.min(5, Math.round(f.rating))), isFavorite: f.isFavorite, variant: f.variant.trim(), notes: f.notes,
+    rating: Math.max(0, Math.min(5, Math.round(f.rating))), isFavorite: f.isFavorite, variant: f.variant, notes: f.notes,   // 드리퍼·변형은 다듬지 않음 — 글자가 바뀌면 다른 자리(slot)가 됨
   }
 }
 
