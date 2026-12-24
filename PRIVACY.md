@@ -24,6 +24,7 @@ BeanWiki(빈위키, 옛 이름 BeanMuWiki)는 개인이 만든 오픈소스(MIT)
 - 넣은 **판매 페이지 링크·원두 봉투/상세페이지 사진·요청 문구·레시피와 맛 피드백**이 Google Gemini API(Firebase AI Logic, **무료 등급**)로 전송됩니다.
 - Google의 무료 등급 약관상 전송된 내용이 Google 서비스 개선에 쓰이거나 검토될 수 있습니다. 개인 정보가 담긴 사진은 올리지 마세요.
 - 하루 사용 횟수는 팀 공용 카운터(Firestore `usage`)에 날짜별로 기록됩니다.
+- 앱에서 AI로 만든 원두는 올린 사진 첫 장을 원두 사진으로 저장합니다(기기·본인 Drive, 웹에는 올라가지 않음). 링크만 넣었으면 앱이 그 판매 페이지에 직접 접속해 대표 상품 이미지를 받아 원두 사진으로 씁니다.
 
 ## 맥 앱 업데이트
 
@@ -46,6 +47,7 @@ GitHub 이슈: https://github.com/BONHOOW/BeanMu_Wiki/issues
 - Beans, brews, notes and photos live on device. Optional Google sign-in syncs a snapshot and photos to the user's own hidden Drive app-data folder (`drive.appdata`, `userinfo.email`).
 - Invited users of the web app share beans/recipes (not photos), names, emails and Google profile photos with all other invited members via Google Firebase (Firestore). The admin can access this data in the Firebase console. No automated Firestore backups (free plan).
 - "AI" features send product links, bag photos, notes, recipes and taste feedback to Google's Gemini API free tier, whose terms allow Google to use submitted content to improve its services.
+- In the apps, an AI-created bean keeps the first uploaded photo as its bean photo (device and own Drive only); with a link only, the app fetches the shop page directly to use its product image (og:image).
 - The Mac app checks an appcast once a day and downloads updates from GitHub Releases (Sparkle); no personal data is sent.
 
 Contact: https://github.com/BONHOOW/BeanMu_Wiki/issues

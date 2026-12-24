@@ -544,7 +544,15 @@ final class UserJourneyTests: XCTestCase {
         XCTAssertTrue(app.textFields["doseField"].waitForExistence(timeout: 3))   // 펼칠 필요 없음
         XCTAssertFalse(app.buttons["1점"].exists)   // 평점 없음
         XCTAssertFalse(app.buttons["recipeToggle"].exists)
+        // 카드가 뒤에 떠 있는 채로 레시피 단계를 지워도(살아 있는 기록을 고침) 앱이 죽지 않는다
+        let step0 = app.cells.containing(.textField, identifier: "stepTime0").firstMatch
+        scrollTo(step0)
+        step0.swipeLeft()
+        let del = app.buttons.matching(NSPredicate(format: "label == '삭제' OR label == 'Delete'")).firstMatch
+        XCTAssertTrue(del.waitForExistence(timeout: 3))
+        del.tap()
         app.buttons["완료"].tap()
+        XCTAssertTrue(edit.waitForExistence(timeout: 3))
 
         let log = app.buttons["logBrew"]
         scrollTo(log)
