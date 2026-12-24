@@ -369,6 +369,74 @@ export function restoreBrew(bean: Bean, brew: Brew): Bean {
     : b.isFavorite && sameSlot(b, brew) ? { ...b, isFavorite: false, updatedAt: t } : b)) }
 }
 
+// MARK: - 추출 기록 남기기·편집 (앱 BrewFormView와 같은 규칙 — 2026-12-24 팀원 피드백 "추출로그 기록", "레시피 수동 수정")
+
+/** 새 기록: 레시피 값만 복사(앱 Brew.copyRecipe) — 날짜·평점·★·노트는 비움(노트의 '보정 N차'가 따라오면 보정으로 셈). 원두의 첫 기록이면 ★ */
+export function newBrew(bean: Bean, t?: Brew): Brew {
+  const at = now()
+  return {
+    uuid: uuid(), date: at, updatedAt: at, notes: '', rating: 0, isFavorite: !bean.brews.length,
+    method: t?.method ?? 'V60', isIced: t?.isIced ?? false, variant: t?.variant ?? '', doseGrams: t?.doseGrams ?? null, waterGrams: t?.waterGrams ?? null,
+    iceGrams: t?.iceGrams ?? null, waterTempC: t?.waterTempC ?? null, grind: t?.grind ?? '', time: t?.time ?? '', steps: (t?.steps ?? []).map((s) => ({ ...s })),
+  }
+}
+
+/** 기록 폼 입력(글자 그대로) */
+export interface BrewForm {
+  isIced: boolean; date: string; method: string; dose: string; ice: string; temp: string; grind: string
+  steps: { at: string; grams: string; note: string }[]; water: string; time: string; rating: number; isFavorite: boolean; variant: string; notes: string
+}
+/** ISO → datetime-local 값(이 기기 시간대, 분까지) */
+export const localTime = (iso: string) => { const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16) }
+const numText = (n: number | null) => (n === null ? '' : String(n))
+export const formOf = (b: Brew): BrewForm => ({
+  isIced: b.isIced, date: localTime(b.date), method: b.method, dose: numText(b.doseGrams), ice: numText(b.iceGrams), temp: numText(b.waterTempC), grind: b.grind,
+  steps: b.steps.map((s) => ({ at: timeText(s.atSeconds), grams: String(s.grams), note: s.note })), water: numText(b.waterGrams), time: b.time,
+  rating: b.rating, isFavorite: b.isFavorite, variant: b.variant, notes: b.notes,
+})
+
+/**
+ * 폼 → 기록. 틀린 칸이 있으면 오류 문구(string). 앱이 읽는 타입 그대로: g은 숫자·null, 온도·단계 시각은 정수(앱 PourStep.atSeconds가 Int라
+ * 소수가 오면 그 원두 동기화가 깨짐). 물을 비우면 마지막 단계 g(앱처럼), 얼음은 ICED만. 날짜를 안 바꿨으면 초·밀리초까지 그대로(보정 기록 순서 유지)
+ */
+export function brewFromForm(base: Brew, f: BrewForm): Brew | string {
+  const grams = (v: string, label: string) => (!v.trim() ? null : amount(v) ?? `${label}을(를) 숫자로 적어 주세요`)
+  const dose = grams(f.dose, '원두'), ice = f.isIced ? grams(f.ice, '얼음') : null, temp = grams(f.temp, '물 온도')
+  for (const v of [dose, ice, temp]) if (typeof v === 'string') return v
+  const steps: Step[] = []
+  for (const [i, s] of f.steps.entries()) {
+    if (!s.at.trim() && !s.grams.trim() && !s.note.trim()) continue   // 빈 줄은 버림
+    const at = secondsFrom(s.at), g = amount(s.grams)
+    if (at === null) return `${i + 1}단계 시각을 0:30처럼 적어 주세요`
+    if (g === null) return `${i + 1}단계 g을 숫자로 적어 주세요`
+    steps.push({ atSeconds: at, grams: g, note: s.note.trim() })
+  }
+  const water = f.water.trim() ? amount(f.water) : steps.at(-1)?.grams ?? null
+  if (water === null && f.water.trim()) return '물 총량을 숫자로 적어 주세요'
+  if (!f.method.trim()) return '추출 방식을 골라 주세요'
+  if (!f.date || Number.isNaN(Date.parse(f.date))) return '날짜를 확인해 주세요'
+  const date = f.date === localTime(base.date) ? base.date : new Date(f.date).toISOString()
+  return {
+    ...base, isIced: f.isIced, date, method: f.method.trim(), doseGrams: dose as number | null, iceGrams: ice as number | null,
+    waterTempC: temp === null ? null : Math.round(temp as number), grind: f.grind.trim(), steps, waterGrams: water, time: f.time.trim(),
+    rating: Math.max(0, Math.min(5, Math.round(f.rating))), isFavorite: f.isFavorite, variant: f.variant.trim(), notes: f.notes,
+  }
+}
+
+/** 기록 저장(앱 BrewFormView save + Bean.setFavorite): uuid로 바꾸거나 더함, ★면 같은 자리의 다른 ★는 기록으로. bean은 저장 순간의 최신 문서 */
+export function upsertBrew(bean: Bean, brew: Brew): Bean {
+  const t = now()
+  const saved: Brew = { ...brew, iceGrams: brew.isIced ? brew.iceGrams : null, updatedAt: t }
+  const brews = bean.brews.map((b) => (b.uuid === saved.uuid ? saved : saved.isFavorite && b.isFavorite && sameSlot(b, saved) ? { ...b, isFavorite: false, updatedAt: t } : b))
+  return { ...bean, updatedAt: t, brews: brews.includes(saved) ? brews : [...brews, saved] }
+}
+
+/** 기록 삭제 — 저장할 때 saveBeans의 goneBrews에 uuid를 같이 넘겨야 앱이 되살리지 않음 */
+export const removeBrew = (bean: Bean, id: string): Bean => ({ ...bean, updatedAt: now(), brews: bean.brews.filter((b) => b.uuid !== id) })
+
+/** 추출 기록 목록 — 최근 것 먼저(앱 BeanDetailView brews) */
+export const brewLog = (bean: Bean) => [...bean.brews].sort((a, b) => ms(b.date) - ms(a.date))
+
 /** 팀원 원두 화면에 보이는 레시피(서빙마다 ★, 없으면 최근 기록) — 팀원 기록·평점은 빼고 레시피만 */
 export const sharedRecipes = (bean: Bean): Brew[] => [true, false].flatMap((iced) => favoriteBrews(bean, iced)).map((b) => ({ ...b, rating: 0 }))
 

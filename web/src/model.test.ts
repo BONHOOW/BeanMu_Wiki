@@ -6,6 +6,7 @@ import {
   applyCalibration, beanOf, blockedShop, calibrationNote, calibrationText, copyBean, copyCalibrated, fitCalibration, recipeChanges, safePhoto, sharedRecipes,
   type Bean, historyLabel, restoreBrew, slotHistory, splitGrind, GRINDERS, noticesToShow, type Notice,
   applyPortion, type Brew, ORIGINAL, type Portion, ratioNote, totalGrams,
+  brewFromForm, brewLog, formOf, newBrew, removeBrew, upsertBrew,
 } from './model'
 import { FLAVORS, flavorColor, flavorName } from './flavors'
 
@@ -456,5 +457,57 @@ describe('applyPortion', () => {   // 앱 ModelTests portionAppliesTypedAmounts�
     const noIce: Brew = { ...base, waterGrams: 190, iceGrams: null, steps: [] }
     expect(at({ ml: '355' }, noIce)).toBe(noIce)
     expect(at({ dose: '10' }, noIce).waterGrams).toBe(95)
+  })
+})
+
+describe('추출 기록 남기기·편집 (2026-12-24 팀원 피드백)', () => {
+  const imp = parseImport(example)
+  const T = '2026-12-01T00:00:00.000Z'
+  const star = { ...imp.brews[0], date: T, updatedAt: T, notes: '**보정 1차**\n• 변경: 온도', rating: 4 }
+  const bean: Bean = { ...imp.bean, id: 'B', updatedAt: T, brews: [star, ...imp.brews.slice(1)] }
+
+  it('a new log copies only the recipe, never the calibration title, rating or star', () => {
+    const log = newBrew(bean, star)
+    expect([log.notes, log.rating, log.isFavorite, log.uuid === star.uuid]).toEqual(['', 0, false, false])
+    expect(log.steps).toEqual(star.steps)
+    expect(log.steps).not.toBe(star.steps)
+    expect(newBrew({ ...bean, brews: [] }).isFavorite).toBe(true)   // 원두의 첫 기록은 ★(앱과 같음)
+  })
+
+  it('reads the form into the types the app decodes (numbers, integer seconds and temperature)', () => {
+    const f = { ...formOf(star), dose: '15,5', temp: '92.6', water: '', ice: '', isIced: true,
+      steps: [{ at: '0:00', grams: '45', note: '블룸' }, { at: '', grams: '', note: '' }, { at: '1:05', grams: '250.5', note: ' 나선 ' }] }
+    const b = brewFromForm(star, f) as Brew
+    expect(b.doseGrams).toBe(15.5)
+    expect(b.waterTempC).toBe(93)
+    expect(b.steps).toEqual([{ atSeconds: 0, grams: 45, note: '블룸' }, { atSeconds: 65, grams: 250.5, note: '나선' }])
+    expect(b.waterGrams).toBe(250.5)                         // 물을 비우면 마지막 단계
+    expect(b.iceGrams).toBeNull()
+    expect(b.date).toBe(T)                                   // 날짜를 안 건드리면 원래 값 그대로
+    expect(Number.isInteger(b.waterTempC) && b.steps.every((s) => Number.isInteger(s.atSeconds))).toBe(true)
+    expect(brewFromForm(star, { ...f, steps: [{ at: '1분', grams: '40', note: '' }] })).toBe('1단계 시각을 0:30처럼 적어 주세요')
+    expect(brewFromForm(star, { ...f, dose: '열다섯' })).toBe('원두을(를) 숫자로 적어 주세요')
+    expect(typeof brewFromForm(star, formOf(star))).toBe('object')   // 그대로 저장하면 통과
+  })
+
+  it('saving replaces by uuid, keeps one star per slot, and bumps updatedAt for the app', () => {
+    const edited = upsertBrew(bean, { ...star, time: '3:10' })
+    expect(edited.brews).toHaveLength(bean.brews.length)
+    expect(edited.brews[0].time).toBe('3:10')
+    expect(edited.brews[0].updatedAt! > T && edited.updatedAt > T).toBe(true)
+
+    const log = newBrew(bean, star)
+    const logged = upsertBrew(bean, log)
+    expect(logged.brews).toHaveLength(bean.brews.length + 1)
+    expect(logged.brews.filter((b) => b.isFavorite)).toHaveLength(bean.brews.filter((b) => b.isFavorite).length)   // 기록은 ★를 건드리지 않음
+
+    const promoted = upsertBrew(bean, { ...log, isFavorite: true })
+    expect(promoted.brews.find((b) => b.uuid === star.uuid)!.isFavorite).toBe(false)   // 같은 자리 ★는 기록으로
+    expect(promoted.brews.find((b) => b.uuid === star.uuid)!.updatedAt! > T).toBe(true)
+    expect(upsertBrew(bean, { ...star, isIced: false, iceGrams: 100 }).brews[0].iceGrams).toBeNull()   // 얼음은 ICED만
+
+    const gone = removeBrew(logged, log.uuid)
+    expect(gone.brews.map((b) => b.uuid)).toEqual(bean.brews.map((b) => b.uuid))
+    expect(brewLog(logged)[0].uuid).toBe(log.uuid)                    // 최근 것 먼저
   })
 })

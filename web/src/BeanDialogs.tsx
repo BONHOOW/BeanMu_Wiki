@@ -5,8 +5,8 @@ import { aiResetText, countAiUse, listBeans, saveBeans, watchAiUsage, watchBeans
 import { FLAGS } from './flags'
 import { AI_DAILY, useSeconds } from './ImportPage'
 import {
-  type Bean, type Brew, type Feedback, ROAST_LEVELS, TASTE_PRESETS, applyCalibration, calibrationNo, calibrationNote, calibrationText, copyCalibrated, memoHtml,
-  fitCalibration, numberCalibration, parseImport, recipeChanges,
+  type Bean, type Brew, type BrewForm, type Feedback, BREW_METHODS, ROAST_LEVELS, TASTE_PRESETS, amount, applyCalibration, brewFromForm, calibrationNo, calibrationNote, calibrationText,
+  copyCalibrated, finalRatioText, fitCalibration, formOf, memoHtml, numberCalibration, parseImport, ratioText, recipeChanges, removeBrew, timeText, upsertBrew,
 } from './model'
 
 /**
@@ -98,6 +98,90 @@ export function EditBeanDialog({ uid, bean, onClose }: { uid: string; bean: Bean
   )
 }
 
+/**
+ * 추출 기록 남기기·편집 — 앱 BrewFormView와 같은 항목(2026-12-24 팀원 피드백). bean은 살아 있는 문서라 저장 순간의 최신 문서에서 이 기록만 바꾼다
+ * (창을 열 때 잡은 사본을 통째로 쓰면 그 사이 앱·다른 탭의 변경이 지워짐)
+ */
+export function BrewDialog({ uid, bean, brew, isNew, onClose }: { uid: string; bean: Bean; brew: Brew; isNew: boolean; onClose: () => void }) {
+  const [f, setF] = useState<BrewForm>(() => formOf(brew))
+  const [start] = useState(() => JSON.stringify(f))
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const set = <K extends keyof BrewForm>(k: K, v: BrewForm[K]) => setF((p) => ({ ...p, [k]: v }))
+  const text = (k: 'date' | 'method' | 'dose' | 'ice' | 'temp' | 'grind' | 'water' | 'time' | 'variant' | 'notes') => (e: { target: { value: string } }) => set(k, e.target.value)
+  const parsed = brewFromForm(brew, f), ok = typeof parsed === 'string' ? null : parsed
+  const ratio = ok && [ratioText(ok.doseGrams, ok.waterGrams), ok.isIced && finalRatioText(ok) && `최종 ${finalRatioText(ok)}`].filter(Boolean).join(' · ')
+  const step = (i: number, k: 'at' | 'grams' | 'note') => (e: { target: { value: string } }) => set('steps', f.steps.map((s, j) => (j === i ? { ...s, [k]: e.target.value } : s)))
+  const addStep = () => {   // 앱과 같게: 첫 단계는 블룸(원두 ×3), 이후는 앞 단계 +30초 / +60g
+    const prev = ok?.steps.at(-1)
+    set('steps', [...f.steps, prev ? { at: timeText(prev.atSeconds + 30), grams: String(prev.grams + 60), note: '' } : { at: '0:00', grams: String((amount(f.dose) ?? 15) * 3), note: '블룸' }])
+  }
+  const run = async (job: () => Promise<unknown>, done: string) => {
+    setBusy(true); setErr('')
+    try { await job(); onClose(); toast(done) } catch (e) { setErr(`저장하지 못했습니다: ${friendly(e)}`); setBusy(false) }
+  }
+  const save = () => (ok ? run(() => saveBeans(uid, [upsertBrew(bean, ok)]), isNew ? '추출 기록을 남겼어요' : '저장했어요') : setErr(parsed as string))
+  const remove = () => confirm('이 추출 기록을 삭제할까요? 앱에서도 사라집니다.') && run(() => saveBeans(uid, [removeBrew(bean, brew.uuid)], [brew.uuid]), '기록을 지웠어요')
+  const methods = BREW_METHODS.includes(f.method) ? BREW_METHODS : [f.method, ...BREW_METHODS]
+  const lastGrams = ok?.steps.at(-1)?.grams
+
+  return (
+    <Sheet title={isNew ? '추출 기록 남기기' : brew.isFavorite ? '레시피 편집' : '기록 편집'} sub={bean.name} busy={busy} dirty={start !== JSON.stringify(f)} onClose={onClose}>
+      <div className="seg" role="group" aria-label="서빙">
+        {([[false, 'HOT'], [true, 'ICED']] as const).map(([v, label]) => (
+          <button key={label} className={f.isIced === v ? 'on' : ''} aria-pressed={f.isIced === v} onClick={() => set('isIced', v)}>{label}</button>
+        ))}
+      </div>
+      <div className="form-grid">
+        <label>날짜<input type="datetime-local" value={f.date} onChange={text('date')} /></label>
+        <label>추출 방식<select value={f.method} onChange={text('method')}>{methods.map((m) => <option key={m}>{m}</option>)}</select></label>
+        <label>원두 (g)<input inputMode="decimal" value={f.dose} onChange={text('dose')} placeholder="15" /></label>
+        {f.isIced && <label>얼음 (g)<input inputMode="decimal" value={f.ice} onChange={text('ice')} placeholder="120" /></label>}
+        <label>물 온도 (℃)<input inputMode="numeric" value={f.temp} onChange={text('temp')} placeholder="92" /></label>
+        <label className="wide">분쇄도<input value={f.grind} onChange={text('grind')} placeholder="코만단테 C40 24클릭 · 타임모어 C3S 14클릭" /></label>
+        <fieldset>
+          <legend>푸어 단계 <span className="muted">· 시작 시각 m:ss · 저울 누적 g · 메모</span></legend>
+          <div className="steps-edit">
+            {f.steps.map((s, i) => (
+              <div key={i} className="step-row">
+                <span className="muted small">{i + 1}</span>
+                <input aria-label={`${i + 1}단계 시각`} inputMode="numeric" value={s.at} onChange={step(i, 'at')} placeholder="0:30" />
+                <input aria-label={`${i + 1}단계 누적 g`} inputMode="decimal" value={s.grams} onChange={step(i, 'grams')} placeholder="g" />
+                <input aria-label={`${i + 1}단계 메모`} value={s.note} onChange={step(i, 'note')} placeholder="블룸 · 나선형 푸어" />
+                <button className="link danger" aria-label={`${i + 1}단계 빼기`} onClick={() => set('steps', f.steps.filter((_, j) => j !== i))}>✕</button>
+              </div>
+            ))}
+            <button className="sm" onClick={addStep}>+ 단계 추가</button>
+          </div>
+        </fieldset>
+        <label>물 총량 (g)<input inputMode="decimal" value={f.water} onChange={text('water')} placeholder={lastGrams ? `${lastGrams} (마지막 단계)` : '240'} /></label>
+        <label>추출 시간<input value={f.time} onChange={text('time')} placeholder="2:45" /></label>
+        {ratio && <p className="muted small wide">비율 {ratio}</p>}
+        <span className="field wide">평점
+          <span className="rate" role="radiogroup" aria-label="평점">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button key={n} type="button" role="radio" aria-checked={f.rating === n} aria-label={`${n}점`} className={n <= f.rating ? 'on' : ''}
+                onClick={() => set('rating', f.rating === n ? 0 : n)}>★</button>
+            ))}
+          </span>
+        </span>
+        <label className="check"><input type="checkbox" checked={f.isFavorite} onChange={(e) => set('isFavorite', e.target.checked)} />★ 기준 레시피</label>
+        <label>변형 이름<input value={f.variant} onChange={text('variant')} placeholder="예: 연하게" /></label>
+        <label className="wide"><span>테이스팅 노트 / 메모 <span className="muted">(**굵게** 쓸 수 있음)</span></span><textarea rows={4} value={f.notes} onChange={text('notes')} /></label>
+      </div>
+      {f.isFavorite && !brew.isFavorite && <p className="muted small">저장하면 이 기록이 {f.isIced ? 'ICED' : 'HOT'} · {f.method}{f.variant && ` · ${f.variant}`}의 ★ 기준 레시피가 되고, 지금 ★는 기록으로 남습니다.</p>}
+      {err && <ErrorText text={err} />}
+      <div className="sheet-foot">
+        {!isNew ? <button className="link danger" onClick={remove} disabled={busy}>이 기록 삭제</button> : <span />}
+        <span className="inline">
+          <button onClick={onClose} disabled={busy}>취소</button>
+          <button className="primary" onClick={save} disabled={busy}>{busy ? '저장하는 중…' : '저장'}</button>
+        </span>
+      </div>
+    </Sheet>
+  )
+}
+
 type Phase = { phase: 'form' } | { phase: 'running'; started: number; chars: number } | { phase: 'result'; next: Brew; model: string }
 const EXPECTED = 1800   // 보정 레시피 하나 JSON 실측 길이 근처 — 진행률 표시용
 
@@ -142,7 +226,7 @@ export function CalibrateDialog({ uid, me, bean, brew, onClose }: { uid: string;
         const saved = applyCalibration(bean, brew, next, rating)
         await saveBeans(uid, [saved])
         const n = calibrationNo(saved.brews.at(-1)?.notes ?? '')
-        toast(`${n ? `${n}차 보정이` : '보정 레시피가'} ★ 기준 레시피가 됐어요 · 지난 레시피는 보정 기록에`)
+        toast(`${n ? `${n}차 보정이` : '보정 레시피가'} ★ 기준 레시피가 됐어요 · 지난 레시피는 레시피 기록에`)
         return onClose()
       }
       const mine = copyCalibrated(await listBeans(me), bean, brew, next, rating)

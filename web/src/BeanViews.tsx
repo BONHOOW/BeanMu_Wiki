@@ -1,11 +1,11 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { BackLink, friendly, toast, useLive, useLoad, useTitle } from './App'
-import { CalibrateDialog, EditBeanDialog, ErrorText, Sheet } from './BeanDialogs'
+import { BrewDialog, CalibrateDialog, EditBeanDialog, ErrorText, Sheet } from './BeanDialogs'
 import { deleteBean, getMember, listBeans, saveBeans, saveMark, watchBean, watchEquipment, watchMarks } from './firebase'
 import { flavorColor } from './flavors'
 import { openImport } from './ImportPage'
 import {
-  type Bean, type Brew, type Equipment, GRINDERS, type Mark, type Marks, ORIGINAL, type Portion, STRENGTHS, amount, applyPortion, copyBean, doseCap, fixesRatio, isOriginal, countryText, dripperSiblings, finalRatioText, flowSplit, gramsText, historyLabel, memoHtml,
+  type Bean, type Brew, type Equipment, GRINDERS, type Mark, type Marks, ORIGINAL, type Portion, STRENGTHS, amount, applyPortion, brewLog, copyBean, newBrew, doseCap, fixesRatio, isOriginal, countryText, dripperSiblings, finalRatioText, flowSplit, gramsText, historyLabel, memoHtml,
   ratioNote, ratioText, recipeCards, recipeChanges, restoreBrew, roastColor, roastIndex, sameBean, sharedRecipes, slotHistory, splitGrind, timeText, totalGrams,
 } from './model'
 
@@ -35,6 +35,7 @@ export function BeanDetail({ uid, me, beanId, own, serving }: { uid: string; me:
   const [editing, setEditing] = useState(false)
   const [calibrating, setCalibrating] = useState<Brew | null>(null)
   const [copying, setCopying] = useState(false)
+  const [brewing, setBrewing] = useState<{ brew: Brew; isNew: boolean } | null>(null)
   const back = own ? '#/' : `#/m/${uid}`
   const remove = async () => {
     if (!bean || !confirm(`${bean.name}을(를) 삭제할까요? 팀원들에게서도 사라집니다.`)) return
@@ -53,6 +54,7 @@ export function BeanDetail({ uid, me, beanId, own, serving }: { uid: string; me:
       <BackLink href={back}>{own ? '내 원두' : owner ? `${owner}의 원두` : '원두 목록'}</BackLink>
       {editing && <EditBeanDialog uid={uid} bean={bean} onClose={() => setEditing(false)} />}
       {calibrating && <CalibrateDialog uid={uid} me={me} bean={bean} brew={calibrating} onClose={() => setCalibrating(null)} />}
+      {brewing && <BrewDialog uid={uid} bean={bean} brew={brewing.brew} isNew={brewing.isNew} onClose={() => setBrewing(null)} />}
       {copying && <CopyDialog me={me} bean={bean} owner={owner} onClose={() => setCopying(false)} />}
       <div className="titlebar">
         <h2>{bean.name} {bean.isBlend && <span className="pill">블렌드</span>}</h2>
@@ -69,7 +71,9 @@ export function BeanDetail({ uid, me, beanId, own, serving }: { uid: string; me:
 
       <Recipes bean={bean} initial={serving === 'hot' ? false : serving === 'iced' ? true : undefined} onCalibrate={setCalibrating}
         myGrinders={equipment?.grinders} empty={<NoRecipes own={own} />}
-        onRestore={own ? (b) => saveBeans(uid, [restoreBrew(bean, b)]) : undefined} />
+        onRestore={own ? (b) => saveBeans(uid, [restoreBrew(bean, b)]) : undefined}
+        onLog={own ? (b) => setBrewing({ brew: newBrew(bean, b), isNew: true }) : undefined}
+        onEdit={own ? (b) => setBrewing({ brew: b, isNew: false }) : undefined} />
 
       {bean.memo && (
         <div className="card">
@@ -84,6 +88,8 @@ export function BeanDetail({ uid, me, beanId, own, serving }: { uid: string; me:
           {/^https?:\/\//.test(bean.url) && URL.canParse(bean.url) && <div><dt>판매 페이지</dt><dd><a href={bean.url} target="_blank" rel="noreferrer">{new URL(bean.url).host}</a></dd></div>}
         </dl>
       </div>
+      <BrewLog bean={bean} onEdit={own ? (b) => setBrewing({ brew: b, isNew: false }) : undefined}
+        onAdd={own ? () => { const iced = remembered('serving') !== 'hot'; setBrewing({ brew: newBrew(bean, recipeCards(bean, iced)[0] ?? recipeCards(bean, !iced)[0]), isNew: true }) } : undefined} />
       {own && (
         <p className="muted small"><button className="link danger" onClick={remove}>이 원두 삭제</button></p>
       )}
@@ -167,7 +173,7 @@ function KeepAwake() {
   return <button className={`tab awake ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => setOn(!on)}>{on ? '화면 켜 둠' : '화면 켜 두기'}</button>
 }
 
-type CardActions = { onCalibrate?: (b: Brew) => void; onRestore?: (b: Brew) => Promise<void>; myGrinders?: string[] }
+type CardActions = { onCalibrate?: (b: Brew) => void; onRestore?: (b: Brew) => Promise<void>; onLog?: (b: Brew) => void; onEdit?: (b: Brew) => void; myGrinders?: string[] }
 
 export function Recipes({ bean, initial, empty, ...act }: { bean: Bean; initial?: boolean; empty?: ReactNode } & CardActions) {
   const servings = ([true, false] as const).filter((iced) => recipeCards(bean, iced).length)
@@ -198,9 +204,9 @@ const when = (iso: string) => new Date(iso).toLocaleString('ko-KR', { month: 'nu
 
 /**
  * onCalibrate가 있으면 'AI 맛 보정' — 지금 고른 드리퍼의 레시피로(팀원 원두면 결과를 내 원두로 가져감).
- * 같은 자리 레시피가 둘 이상이면 '보정 기록' — 눌러서 옛 버전을 보고, onRestore(내 원두)면 그 버전을 ★로 되돌림
+ * 같은 자리 레시피가 둘 이상이면 '레시피 기록'(보정·직접 남긴 기록 — 2026-12-24 '보정 기록'에서 바꿈) — 눌러서 옛 버전을 보고, onRestore(내 원두)면 그 버전을 ★로 되돌림
  */
-function RecipeCard({ bean, first, showServing, myGrinders, onCalibrate, onRestore }: { bean: Bean; first: Brew; showServing: boolean } & CardActions) {
+function RecipeCard({ bean, first, showServing, myGrinders, onCalibrate, onRestore, onLog, onEdit }: { bean: Bean; first: Brew; showServing: boolean } & CardActions) {
   const siblings = dripperSiblings(bean, first)
   const [method, setMethod] = useState(() => { const m = remembered('dripper'); return m && siblings.some((s) => s.method === m) ? m : first.method })
   const cur = siblings.find((b) => b.method === method) ?? first
@@ -298,7 +304,7 @@ function RecipeCard({ bean, first, showServing, myGrinders, onCalibrate, onResto
       )}
       {history.length > 1 && (
         <details className="history">
-          <summary>보정 기록 {history.length}개 <span className="muted">· 지금 {historyLabel(cur, history.indexOf(cur))}</span></summary>
+          <summary>레시피 기록 {history.length}개 <span className="muted">· 지금 {historyLabel(cur, history.indexOf(cur))}</span></summary>
           <ol>
             {history.map((h, i) => (
               <li key={h.uuid}>
@@ -315,6 +321,13 @@ function RecipeCard({ bean, first, showServing, myGrinders, onCalibrate, onResto
         </details>
       )}
       {onCalibrate && !past && <button className="calibrate" onClick={() => onCalibrate(brew)}>✨ AI 맛 보정</button>}
+      {/* 내려 마신 것을 기록으로 · 레시피를 직접 고치기 — 2026-12-24 팀원 피드백(앱 '기록하기'·기록 편집과 같음). 폼엔 원래 레시피(brew)를: plan은 uuid가 같은 보기용 사본 */}
+      {onLog && onEdit && (
+        <div className="card-actions">
+          <button onClick={() => onLog(brew)}>기록하기</button>
+          <button onClick={() => onEdit(brew)}>{past ? '이 기록 편집' : '레시피 편집'}</button>
+        </div>
+      )}
     </div>
   )
 }
@@ -350,6 +363,34 @@ function PortionPicker({ brew, plan, portion, onChange }: { brew: Brew; plan: Br
         {warn && <p className="small">{warn}</p>}
       </div>
       {!isOriginal(portion) && <button className="link more" onClick={() => onChange(ORIGINAL)}>레시피대로 되돌리기</button>}
+    </div>
+  )
+}
+
+/** 추출 기록 전체(★ 레시피 포함, 최근 것 먼저) — 앱 '추출 기록' 카드와 같음. onEdit가 있으면(내 원두) 눌러서 편집 */
+function BrewLog({ bean, onAdd, onEdit }: { bean: Bean; onAdd?: () => void; onEdit?: (b: Brew) => void }) {
+  const log = brewLog(bean)
+  const row = (b: Brew) => (
+    <>
+      <span className="head">
+        <b>{b.method}{b.variant && ` · ${b.variant}`}</b>
+        <span className={`badge ${b.isIced ? 'iced' : 'hot'}`}>{b.isIced ? 'ICED' : 'HOT'}</span>
+        {b.isFavorite && <span className="star"><i aria-hidden>★</i> 기준</span>}
+        {b.rating > 0 && <Stars rating={b.rating} />}
+      </span>
+      <span className="muted small block">{[new Date(b.date).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' }), ratioText(b.doseGrams, b.waterGrams), b.time].filter(Boolean).join(' · ')}</span>
+      {b.notes && <span className="muted small block clip">{b.notes.replace(/\*\*/g, '')}</span>}
+    </>
+  )
+  return (
+    <div className="card">
+      <div className="titlebar">
+        <h3 className="cardtitle">추출 기록 {log.length}</h3>
+        {onAdd && <button className="sm" onClick={onAdd}>+ 기록 추가</button>}
+      </div>
+      {log.length ? (
+        <ul className="brewlog">{log.map((b) => <li key={b.uuid}>{onEdit ? <button onClick={() => onEdit(b)}>{row(b)}</button> : <div>{row(b)}</div>}</li>)}</ul>
+      ) : <p className="muted small">아직 기록이 없어요.{onAdd && ' 내려 마신 뒤 기록을 남기면 날짜·평점과 함께 여기에 쌓입니다.'}</p>}
     </div>
   )
 }

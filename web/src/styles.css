@@ -484,3 +484,19 @@ body:has(.aipill) .toast { bottom: 104px; }
   border-radius: 999px; background: var(--cherry); color: #fff; font-size: 11px; font-weight: 700; vertical-align: 1px; }
 /* 탭이 늘어 좁은 폰에서 머리줄이 넘치면 가로로 밀어 보기 */
 .top nav { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+
+/* 추출 기록 남기기·편집 (BeanDialogs BrewDialog, BeanViews BrewLog — 2026-12-24) */
+.card-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.form-grid .wide { grid-column: 1 / -1; }
+.form-grid p.wide { margin: -4px 0 0; }
+.steps-edit { display: grid; gap: 6px; }
+.step-row { display: grid; grid-template-columns: 18px 64px 72px minmax(0, 1fr) 32px; gap: 6px; align-items: center; }
+.step-row input { min-width: 0; }
+.steps-edit > button { justify-self: start; }
+.sheet-foot > span.inline { flex: none; }
+.brewlog { list-style: none; margin: 0; padding: 0; }
+.brewlog li + li { border-top: 1px solid var(--line); }
+.brewlog li > * { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; width: 100%; padding: 10px 0; text-align: left; }   /* 칸을 안 정하면 버튼 안 그리드가 가운데로 모임 */
+.brewlog button { height: auto; border: none; border-radius: 0; background: none; font: inherit; color: inherit; }
+.brewlog button:hover { background: color-mix(in srgb, var(--tint) 60%, transparent); }
+.brewlog .clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
